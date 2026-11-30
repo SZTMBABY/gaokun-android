@@ -15,7 +15,17 @@
 #
 # 本脚本**不重启**。重启前请确认现场有人能按电源键。
 set -uo pipefail
-SER=${SER:-gaokun3}
+# 序列号会漂（换机器/重装未必同名），没显式给就按 product 名找。
+# 不能默认成字面量 gaokun3：那是 product 名不是序列号，`adb -s gaokun3` 会 device not found。
+if [ -z "${SER:-}" ]; then
+    for _c in $(adb devices | tr -d '\r' | awk 'NR>1 && $2=="device"{print $1}'); do
+        if [ "$(adb -s "$_c" shell getprop ro.product.device 2>/dev/null | tr -d '\r')" = gaokun3 ]; then
+            SER=$_c
+            break
+        fi
+    done
+fi
+[ -n "${SER:-}" ] || { echo "✗ adb devices 里找不到 gaokun3" >&2; exit 1; }
 GUID=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f      # systemd-boot 的厂商 GUID
 VAR=LoaderEntryOneShot-$GUID
 EFI=/data/local/tmp/efivars
@@ -29,10 +39,26 @@ S true >/dev/null 2>&1 || die "adb 连不上 $SER"
 S "mkdir -p $EFI; mountpoint -q $EFI || mount -t efivarfs none $EFI" >/dev/null 2>&1
 S "[ -d $EFI ]" || die "挂不上 efivarfs"
 
+# ★ 不能硬编码 /dev/block/by-name/esp（EspSlot.cpp:61 记过这个坑）：本机 PARTLABEL 是
+#   EFI_system_partition，by-name/esp 根本不存在，而 mount 又带 2>/dev/null ⇒ 会静默
+#   退化成「ESP 上没有这个条目」。判据与 gaokun3-ota-postinstall.sh 的 find_esp() 一致：
+#   挂上后必须看得见 loader/entries/*.conf 才算数。
+ESP_DEV=$(
+    S "mkdir -p $ESP
+       for d in /dev/block/by-name/esp /dev/block/by-name/EFI_system_partition; do
+         [ -b \$d ] || continue
+         mountpoint -q $ESP || mount -t vfat \$d $ESP || continue
+         if ls $ESP/loader/entries/*.conf >/dev/null 2>&1; then echo \$d; exit 0; fi
+         umount $ESP 2>/dev/null
+       done
+       exit 1" 2>/dev/null | tr -d '\r'
+)
+[ -n "$ESP_DEV" ] || die "找不到 ESP：by-name/esp 与 by-name/EFI_system_partition 挂上后都没有 loader/entries/*.conf"
+
 case "${1:---list}" in
 --list)
     echo "── ESP 上的条目 ──"
-    S "mkdir -p $ESP; mount -t vfat /dev/block/by-name/esp $ESP 2>/dev/null
+    S "mkdir -p $ESP; mountpoint -q $ESP || mount -t vfat $ESP_DEV $ESP
        ls $ESP/loader/entries/; echo; grep ^default $ESP/loader/loader.conf
        umount $ESP 2>/dev/null; rmdir $ESP 2>/dev/null" | tr -d '\r'
     echo "  （名字带 +N[-M] 的是 systemd-boot 的启动计数条目；OneShot / default 匹配的是去掉计数之后的名字）"
@@ -55,7 +81,7 @@ case "${1:---list}" in
     ENTRY=$(printf '%s' "$1" | sed -E 's/\+[0-9]+(-[0-9]+)?\.conf$/.conf/')
     [ "$ENTRY" != "$1" ] && echo "  （去掉启动计数：${1} → ${ENTRY}）"
     BASE=${ENTRY%.conf}
-    S "mkdir -p $ESP; mount -t vfat /dev/block/by-name/esp $ESP 2>/dev/null
+    S "mkdir -p $ESP; mountpoint -q $ESP || mount -t vfat $ESP_DEV $ESP
        R=1; for f in $ESP/loader/entries/$BASE.conf $ESP/loader/entries/$BASE+*.conf; do [ -f \"\$f\" ] && R=0; done
        umount $ESP 2>/dev/null; rmdir $ESP 2>/dev/null; exit \$R" \
         || die "ESP 上没有条目 '${ENTRY}'（也没有带计数的 ${BASE}+*.conf）—— 先用 --list 看确切文件名"
