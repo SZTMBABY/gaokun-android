@@ -25,6 +25,25 @@ LOCAL_PATH := $(call my-dir)
 GAOKUN3_REC_RAMDISK := $(TARGET_OUT_VENDOR)/boot/recovery-ramdisk.img
 GAOKUN3_REC_EXTRACT := $(HOST_OUT_EXECUTABLES)/gaokun3-bootimg-extract
 
+# ★ 预置 ramdisk 覆盖：放一个 device/huawei/gaokun3/recovery-ramdisk/ramdisk.img
+#   就用它，否则照旧从 AOSP 自己产出的 recovery.img 里抽（上面那条）。
+#
+#   用途是换第三方 recovery（如 OrangeFox）。本机的接线、postinstall、安装器与
+#   SELinux 策略都只消费「vendor 里那个 ramdisk 文件」，不关心它由谁产出 ——
+#   postinstall 的判定依据就是「是 ramdisk 决定它是 recovery」——所以换 recovery
+#   等于换这一个文件，别处不用动。
+#
+#   用 wildcard 判断，与 prebuilt-boot / prebuilt-gk3boot / effects/prebuilt 同一规矩：
+#   别人的 checkout 里没有它也照样能编（二进制不入库，见 recovery-ramdisk/README.md）。
+ifneq ($(wildcard $(LOCAL_PATH)/recovery-ramdisk/ramdisk.img),)
+
+$(GAOKUN3_REC_RAMDISK): $(LOCAL_PATH)/recovery-ramdisk/ramdisk.img
+	@echo "gaokun3: 用预置 ramdisk -> vendor/boot/recovery-ramdisk.img"
+	@mkdir -p $(dir $@)
+	$(hide) cp $< $@
+
+else
+
 $(GAOKUN3_REC_RAMDISK): $(PRODUCT_OUT)/recovery.img $(GAOKUN3_REC_EXTRACT)
 	@echo "gaokun3: 从 recovery.img 取出 ramdisk -> vendor/boot/recovery-ramdisk.img"
 	@rm -rf $(dir $@)rec-tmp
@@ -32,5 +51,7 @@ $(GAOKUN3_REC_RAMDISK): $(PRODUCT_OUT)/recovery.img $(GAOKUN3_REC_EXTRACT)
 	$(GAOKUN3_REC_EXTRACT) $< $(dir $@)rec-tmp
 	$(hide) cp $(dir $@)rec-tmp/ramdisk.img $@
 	@rm -rf $(dir $@)rec-tmp
+
+endif
 
 ALL_DEFAULT_INSTALLED_MODULES += $(GAOKUN3_REC_RAMDISK)
