@@ -47,4 +47,5 @@ PRODUCT_PLATFORM := sc8280xp
 # persist.sys.disable_rescue=true、PRODUCT_EXTRA_RECOVERY_KEYS 指向 lineage keys。
 $(call inherit-product, vendor/$(CUSTOM_VENDOR)/config/common.mk)
 
-$(call inherit-product, $(DEVICE_PATH)/device-$(PRODUCT_DEVICE).mk)
+# inherit-product 会给 PRODUCT_DEVICE 追加继承标记，路径使用固定文件名。
+$(call inherit-product, $(DEVICE_PATH)/device-gaokun3.mk)

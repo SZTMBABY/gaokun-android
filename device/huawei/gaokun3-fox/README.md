@@ -18,24 +18,25 @@ cp -a <本仓>/device/huawei/gaokun3-fox <OrangeFox 树>/device/huawei/gaokun3
 
 ## 二、构建
 
-OrangeFox 有自己独立的 AOSP 16 manifest，不能用本仓的 crDroid 树构建。
+实验分支的CI使用OrangeFox 12.1的独立源码树。按[OrangeFox构建指南](https://wiki.orangefox.tech/dev/building)用官方同步脚本准备源码，再复制设备树：
 
 ```sh
-mkdir orangefox && cd orangefox
-repo init -u https://gitlab.com/OrangeFox/Manifest.git -b fox_16.0
-repo sync -c -j4
+git clone https://gitlab.com/OrangeFox/sync.git orangefox-sync
+(cd orangefox-sync && ./orangefox_sync.sh --branch 12.1 --path "$HOME/fox_12.1")
+cd "$HOME/fox_12.1"
 
-cp -a <本仓>/device/huawei/gaokun3-fox    device/huawei/gaokun3
-cp -a <本仓>/device/huawei/gaokun3/prebuilt-boot device/huawei/gaokun3/prebuilt-boot
+repo_dir=/path/to/Gaokun-Android
+mkdir -p device/huawei
+cp -a "$repo_dir/device/huawei/gaokun3-fox" device/huawei/gaokun3
 
 source build/envsetup.sh
 lunch twrp_gaokun3-eng
 mka recoveryimage
 ```
 
-`prebuilt-boot/` 在内核版仓库里被 `.gitignore` 排除，需从已构建的 Android 树拷入，其中必须有 `vmlinuz.efi` 与 `dtb/gaokun3.dtb`（要求见 [`prebuilt-boot/README.md`](../gaokun3/prebuilt-boot/README.md)）。本设备树不自己编内核，`BoardConfig.mk` 里把 `TARGET_KERNEL_SOURCE` **显式置空**——否则 `vendor/twrp/config/BoardConfigKernel.mk` 的 `TARGET_KERNEL_SOURCE ?= $(TARGET_AUTO_KDIR)` 会派生出 `kernel/huawei/gaokun3-fox` 并尝试编译。
+实验分支随设备树提供的`prebuilt-boot/`只用于验证编译。需要匹配本机内核的产物时，应在构建前用实际的`vmlinuz.efi`和`dtb/gaokun3.dtb`替换占位文件（要求见[预编译启动资源说明](../gaokun3/prebuilt-boot/README.md)）。`BoardConfig.mk`显式清空`TARGET_KERNEL_SOURCE`，让构建使用预编译内核。
 
-产物为 `$(PRODUCT_OUT)/recovery.img`。它内含内核与 dtb，但这两者与本机已有 `boot.img` 中的完全相同（同一份 `vmlinuz.efi` + 同一个 dtb），所以铺到 ESP 时只需取出 ramdisk 部分。
+本机从UEFI加载独立的recovery ramdisk。这里的`recoveryimage`用于生成供提取ramdisk的`$(PRODUCT_OUT)/recovery.img`。
 
 ## 三、文件说明
 
@@ -96,7 +97,7 @@ TWRP 大量硬编码 `/dev/block/bootdevice/by-name/...`，而 UEFI 启动没有
 
 `AB_OTA_UPDATER := true`，`system` / `system_ext` / `product` / `vendor` 都在 `super` 里。`twrp.fstab` 里这四条必须带 `logical`（→ `Is_Super = true`，走 `Prepare_Super_Volume` 建 dm 节点），只写 `slotselect` 不够。
 
-`vendorsetup.sh` 里 `FOX_VIRTUAL_AB_DEVICE=1`。它对本机语义正确，但会连带 `FOX_VANILLA_BUILD := 1`（极简 ramdisk），进而关掉一堆 MIUI 专用特性与 OTA 菜单——对非小米设备本来也没有意义。
+当前12.1实验配置的`vendorsetup.sh`只启用Bash、sed和tar工具，Virtual A/B产品配置由`device-gaokun3.mk`继承。
 
 `BoardConfig.mk` 里**不要**设 `OF_AB_DEVICE_WITH_RECOVERY_PARTITION`。`refs/fox-recovery/orangefox.mk` 在 `AB_OTA_UPDATER=true` 时已自动置 `FOX_AB_DEVICE := 1`；再设前者会额外定义 `-DOF_AB_DEVICE_WITH_RECOVERY_PARTITION`，让 `data.cpp`、`partitionmanager.cpp`、`twrp-functions.cpp`、`twrpRepacker.cpp` 都去找本机不存在的 `/recovery` 分区。参考设备 `mondrian` 设了这一项，不要照抄。
 
@@ -110,7 +111,7 @@ TWRP 大量硬编码 `/dev/block/bootdevice/by-name/...`，而 UEFI 启动没有
 
 ## 五、验证
 
-设备树本身无法在本机完整验证——没有 OrangeFox 的 AOSP 16 树，也没有 `make`。可行的检查：
+完整构建在同步了OrangeFox 12.1源码的Linux环境中验证。先确认`lunch twrp_gaokun3-eng`选中了`gaokun3`，再构建并检查ramdisk。设备树还可以做以下检查：
 
 - 语法：`grep -c $'\t' BoardConfig.mk`（AOSP makefile 用空格缩进），`bash -n vendorsetup.sh`
 - 分区表里出现的每个块设备都必须在设备上真实存在：
