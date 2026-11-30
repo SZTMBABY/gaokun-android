@@ -18,7 +18,7 @@ cp -a <本仓>/device/huawei/gaokun3-fox <OrangeFox 树>/device/huawei/gaokun3
 
 ## 二、构建
 
-实验分支的CI使用OrangeFox 12.1的独立源码树。按[OrangeFox构建指南](https://wiki.orangefox.tech/dev/building)用官方同步脚本准备源码，再复制设备树：
+实验分支的CI使用OrangeFox 12.1的独立源码树。按[OrangeFox构建指南](https://wiki.orangefox.tech/dev/building)用官方同步脚本准备源码，应用[Recovery补丁队列](../../../patches/android/bootable-recovery/)，再复制设备树：
 
 ```sh
 git clone https://gitlab.com/OrangeFox/sync.git orangefox-sync
@@ -26,6 +26,7 @@ git clone https://gitlab.com/OrangeFox/sync.git orangefox-sync
 cd "$HOME/fox_12.1"
 
 repo_dir=/path/to/Gaokun-Android
+python3 "$repo_dir/scripts/crdroid-tree-fixes.py" --orangefox-12.1 "$PWD"
 mkdir -p device/huawei
 cp -a "$repo_dir/device/huawei/gaokun3-fox" device/huawei/gaokun3
 

@@ -1300,6 +1300,15 @@ def patch_init_no_kernel_version_prop(tree: pathlib.Path) -> str:
 
 
 def main():
+    if sys.argv[1:2] == ["--orangefox-12.1"]:
+        if len(sys.argv) != 3:
+            sys.exit("用法：crdroid-tree-fixes.py --orangefox-12.1 <OrangeFox源码树>")
+        tree = pathlib.Path(sys.argv[2]).expanduser()
+        result = apply_patch_file(tree, "bootable/recovery",
+                                  "android/bootable-recovery/0001-recovery-include-filesystem-aid-for-backups.patch")
+        print(f"OrangeFox 12.1 recovery: {result}")
+        sys.exit(int(result.startswith(("✗", "⚠️"))))
+
     tree = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path.home() / "crdroid").expanduser()
     if not (tree / "build/envsetup.sh").exists():
         print(f"✗ {tree} 看起来不是 Android 源码树"); sys.exit(1)
