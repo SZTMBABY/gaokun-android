@@ -11,6 +11,7 @@ This repository contains the Android device tree, custom HALs and system service
 - [`scripts/crdroid-tree-fixes.py`](scripts/crdroid-tree-fixes.py): Applies the `patches/android/<project>/` queues to other AOSP/crDroid repositories. Put any AOSP change outside `device/huawei/gaokun3/` into such a queue as a patch; a new project also needs an entry in the script's `PROJECTS` table.
 - [`tools/`](tools/) and [`installer/`](installer/): Self-contained subprojects — [`tools/gk3boot/`](tools/gk3boot/README.md) (UEFI boot manager `gk3boot.efi` and `fastboot` executor), [`installer/backend/`](installer/backend/) (C installer backend: `gk3l` for the live installer, `gk3w` for Windows), [`installer/live/`](installer/live/README.md) (Flutter live installer, image built via [`installer/tools/`](installer/tools/README.md)), and [`installer/windows/`](installer/windows/README.md) (Flutter Windows installer).
 - `refs/` (git-ignored, fetched via `bash scripts/clone-refs.sh`): Read-only reference trees (`linux-gaokun`, `gaokun-buildbot`, `aospm-*`, `lineage-sepolicy`).
+- [`device/huawei/gaokun3-fox/`](device/huawei/gaokun3-fox/README.md): Third-party recovery (OrangeFox 12.1) device tree. It is built separately as `twrp_gaokun3` and only its ramdisk is consumed; see [`docs/dev/recovery.md`](docs/dev/recovery.md).
 
 ## 2. Patch Queue Workflow & Format (`patches/`)
 
