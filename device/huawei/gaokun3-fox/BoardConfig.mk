@@ -148,6 +148,11 @@ TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
 # 竖屏。不要用 OF_LANDSCAPE_MODE —— 它会强制 TW_ROTATION=270。
 TW_ROTATION := 0
 
+# 屏幕分辨率（实测 1600x2560，自然方向为竖屏）
+# 设置这两个变量让 TWRP/OrangeFox 自动选择合适的主题
+TARGET_SCREEN_WIDTH := 1600
+TARGET_SCREEN_HEIGHT := 2560
+
 # 主题只有 portrait_hdpi 存在（`refs/fox-recovery/gui/theme/` 下只有
 # common、extra-languages、portrait_hdpi 三个目录），选错会在构建期
 # `theme selection failed` 直接失败。
