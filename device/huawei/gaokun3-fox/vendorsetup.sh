@@ -15,16 +15,15 @@
 # 	This software is released under GPL version 3 or any later version.
 #	See <http://www.gnu.org/licenses/>.
 #
-# 	Please maintain this if you use this script or any part of it
-#
+
 FDEVICE="gaokun3"
 
 fox_get_target_device() {
-local chkdev=$(echo "$BASH_SOURCE" | grep -w \"$FDEVICE\")
+local chkdev=$(echo "$BASH_SOURCE" | grep -w "$FDEVICE")
    if [ -n "$chkdev" ]; then
       FOX_BUILD_DEVICE="$FDEVICE"
    else
-      chkdev=$(set | grep BASH_ARGV | grep -w \"$FDEVICE\")
+      chkdev=$(set | grep BASH_ARGV | grep -w "$FDEVICE")
       [ -n "$chkdev" ] && FOX_BUILD_DEVICE="$FDEVICE"
    fi
 }
@@ -33,24 +32,13 @@ if [ -z "$1" -a -z "$FOX_BUILD_DEVICE" ]; then
    fox_get_target_device
 fi
 
+# Minimal configuration for OrangeFox 12.1
+# Removed FOX_VIRTUAL_AB_DEVICE and FOX_AB_DEVICE which may cause conflicts
+
 if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
-
-	# 本机是真 Virtual A/B（launch.mk 已置 ro.virtual_ab.enabled=true），
-	# 设这个语义正确。代价是 orangefox.mk 会连带 FOX_VANILLA_BUILD —— 关掉
-	# OrangeFox 自带的 MIUI 类处理与 OTA 菜单，对一台非小米设备正是想要的。
-	export FOX_VIRTUAL_AB_DEVICE=1
-	export FOX_AB_DEVICE=1
-
-	#	⚠️ 不要 export FOX_USE_NANO_EDITOR=1：fox_16.0 把它当废弃项直接
-	#	   $(error ... is obsolete)，nano 现在默认从源码构建；要省空间才用
-	#	   FOX_EXCLUDE_NANO_EDITOR=1。同理 OF_VIRTUAL_AB_DEVICE、OF_AB_DEVICE、
-	#	   OF_VANILLA_BUILD、FOX_USE_DMCTL（改名 OF_USE_DMCTL）也都是硬错误。
-
 	export FOX_USE_BASH_SHELL=1
 	export FOX_USE_SED_BINARY=1
 	export FOX_USE_TAR_BINARY=1
-	export FOX_ENABLE_APP_MANAGER=1
-
 else
 	# ensure that this file is not sourced by anything else
 	if [ -n "$FOX_BUILD_LOG_FILE" -a -f "$FOX_BUILD_LOG_FILE" ]; then

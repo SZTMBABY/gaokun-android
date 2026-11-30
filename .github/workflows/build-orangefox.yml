@@ -46,6 +46,7 @@ jobs:
       run: |
         cd ~/fox_12.1
         export ALLOW_MISSING_DEPENDENCIES=true
+        set -x
         source build/envsetup.sh
         lunch twrp_gaokun3-eng
         mka recoveryimage -j$(nproc --all)
