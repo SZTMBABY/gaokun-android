@@ -1,0 +1,64 @@
+# TWRP fstab for Huawei MateBook E Go (gaokun3 / SC8280XP)
+#
+# 格式说明：本文件是 v2 与 v1 混排，TWRP 逐行判定
+# （`refs/fox-recovery/partition.cpp` 的 Process_Fstab_Line）：
+#   * 首字段以 /dev/ 或 /devices/ 开头  → v2：<device> <mount> <fs> <fs 选项> <twr 标志>
+#   * 首字段不以 / 开头（如 system）    → v2 的逻辑分区写法：<名字> <mount> <fs> ...
+#   * 首字段以 / 开头但不是 /dev/       → v1：<mount> <fs> <device> [<备用 device>] flags=...
+# v2 行的第 4 字段按逗号切、v1 行的 flags= 按分号切，且两类都只有「第一个」多余
+# 字段会被采纳，多写的会被丢弃。
+#
+# 本机 `/dev/block/by-name/` 只有 10 项：EFI_system_partition、Microsoft_reserved_partition、
+# Basic_data_partition、misc、metadata、boot_a、boot_b、super、userdata、nvme0n1。
+# **没有** recovery / dtbo / vendor_boot / vbmeta / persist / modem / bluetooth / dsp /
+# efs* / vendor_dlkm / odm —— 参考设备（sm84xx、mondrian）的那些行这里全部不写，
+# 写了只会让 TWRP 去找不存在的节点。
+#
+# `/dev/block/bootdevice` 是本机没有的别名，由 init.recovery.gaokun3.rc 建软链指向
+# `/dev/block/platform/soc@0/1c20000.pcie`。这里优先用 `/dev/block/by-name/`，
+# 不依赖那条软链。
+#
+# 注意 v2 行的第 5 字段是「裸标志、逗号分隔」，**不要**写 flags= 前缀：
+# v2 分支只是 strlcpy 后原样交给 Process_TW_Flags（partition.cpp:397），
+# 不会剥掉 flags=（只有 v1 分支在 :410 剥）。参考设备 sm84xx 的 recovery.fstab
+# 写的也是 wait,slotselect,avb=...,logical,first_stage_mount 这种裸形式。
+
+# --- super 里的动态分区 -------------------------------------------------------
+# 必须带 logical 才会走 fs_mgr 的逻辑分区解析（Prepare_Super_Volume）；
+# 只写 slotselect 是不够的（slotselect 只换块设备名后缀，不进 super）。
+# 本机只读挂载，TWRP 会把它们的「备份/擦除」自动关掉。
+system        /system        ext4  ro,barrier=1  wait,slotselect,logical
+system_ext    /system_ext    ext4  ro,barrier=1  wait,slotselect,logical
+product       /product       ext4  ro,barrier=1  wait,slotselect,logical
+vendor        /vendor        ext4  ro,barrier=1  wait,slotselect,logical
+
+# --- 普通分区 -----------------------------------------------------------------
+# /data 是明文 ext4（`device/huawei/gaokun3/fstab.gaokun3` 里没有 fileencryption，
+# 也没有 FBE/FDE）。内置存储 = /data/media/0，交给 TWRP 的 datamedia 自动处理。
+/dev/block/by-name/userdata    /data      ext4  noatime,nosuid,nodev,discard  wait,formattable
+
+# /metadata 存在（nvme0n1p10），Android 会挂它。本机不做 FBE，但留着以便查看/备份。
+/dev/block/by-name/metadata    /metadata  ext4  noatime,nosuid,nodev,discard  wait
+
+# /misc 必须有一条、且挂载点必须正好是 /misc：AOSP 的 get_misc_blk_device() 只认
+# fstab 里 mount_point == "/misc" 的那一行，没有按名字回退的路径。
+/dev/block/by-name/misc        /misc      emmc  defaults  defaults
+
+# --- 镜像类分区 ---------------------------------------------------------------
+# boot_a / boot_b 是真实节点，没有不带后缀的 boot。带 slotselect 时 TWRP 会按
+# ro.boot.slot_suffix 选槽，并顺手把 /dev/block/by-name/boot 建成指向当前槽的软链。
+/dev/block/by-name/boot        /boot      emmc  defaults  slotselect
+
+# ⚠️ 这里**不要**写 /super。TWRP 在 Process_Fstab 末尾会自动造一个：
+#    `if (Get_Super_Status()) Setup_Super_Partition();`
+#    （refs/fox-recovery/partitionmanager.cpp:639 / :4726），它给的
+#    Backup_Path=/super、Current_File_System=emmc、Can_Be_Backed_Up=true、
+#    Can_Flash_Img=true、显示名 "Super (system system_ext product vendor)"。
+#    而 Add_Partition 只是 push_back、不做去重（:3894），我们自己再写一条
+#    /super 会让分区表里出现两个同名项。参考设备（mondrian / sm84xx）的
+#    fstab 与 twrp.flags 里也都刻意没有 /super。
+
+# --- USB OTG ----------------------------------------------------------------
+# v1 写法：接上 U 盘后会出现 /dev/block/sd*，插到哪个口由内核决定，这里给
+# 主节点与备用节点两个候选，TWRP 会取存在的那个。
+/usb_otg    vfat    /dev/block/sdg1    /dev/block/sdg    flags=fsflags=utf8;display="USB Storage";storage;removable

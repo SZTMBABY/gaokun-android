@@ -1,0 +1,37 @@
+# TWRP flags for Huawei MateBook E Go (gaokun3 / SC8280XP)
+#
+# 落点必须是 recovery ramdisk 里的 /etc/twrp.flags —— TWRP 在
+# `refs/fox-recovery/partitionmanager.cpp` 的 Process_Fstab() 开头
+# 硬编码 fopen("/etc/twrp.flags")。因为 ramdisk 里 /etc 是指向 /system/etc
+# 的软链，所以本文件放在 twrp/recovery/root/system/etc/twrp.flags。
+#
+# 行格式（与 fstab v1 同构，flags= 用分号分隔）：
+#   <挂载点> <文件系统> <块设备> [<备用块设备>] flags=<标志>;<标志>;...
+# 解析细节：第 3 个字段必须是块设备，不能直接写 flags=（扫描器把第 3 个词当
+# 块设备，第 4 个起才认 flags= 与以 / 开头的备用设备）。
+#
+# 本文件只用来给分区起显示名，块设备与 twrp.fstab 保持一致 —— 同名条目会
+# 覆盖 fstab 里的块设备，写错就会指到不存在的节点。
+
+# /boot 是真 A/B：只有 boot_a / boot_b，没有不带后缀的节点。
+# slotselect 让 TWRP 按 ro.boot.slot_suffix 取当前槽，并把
+# /dev/block/by-name/boot 建成指向当前槽的软链。
+/boot       emmc    /dev/block/by-name/boot     flags=slotselect;display="Boot";backup=1;flashimg=1
+
+
+# /data 明文 ext4，内置存储走 /data/media/0（TWRP 的 datamedia 自动处理）。
+/data       ext4    /dev/block/by-name/userdata flags=display="Data";wipeingui;formattable
+
+# 内置存储（/data/media/0）不在这里声明：本树没设 RECOVERY_SDCARD_ON_DATA，
+# 也没有 /sdcard /internal_sd /emmc 这些存盘点，Process_Fstab 之后
+# partitionmanager.cpp:593 的 datamedia 自动分支会命中，调用
+# Dat->Setup_Data_Media() 把 /data 的 Storage_Path 设成 /data/media/0 并建
+# /sdcard 软链。参考设备再手写一条 /storage 是因为它们还要额外的 removable
+# 语义；本机写了只会在 MTP/列表里多出一个重复的存储项。
+
+/metadata   ext4    /dev/block/by-name/metadata flags=display="Metadata"
+
+/misc       emmc    /dev/block/by-name/misc     flags=display="Misc"
+
+# USB OTG：插上 U 盘后内核给的是 /dev/block/sd*，具体号由枚举顺序决定。
+/usb_otg    vfat    /dev/block/sdg1    /dev/block/sdg    flags=fsflags=utf8;display="USB Storage";storage;wipeingui;removable

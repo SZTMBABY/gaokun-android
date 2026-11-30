@@ -1,0 +1,22 @@
+# Huawei MateBook E Go（gaokun3 / SC8280XP）的 recovery 专用 init 片段。
+#
+# 由 /init.rc 顶部的 `import /init.recovery.${ro.hardware}.rc` 引入，所以文件名
+# 必须与 ro.hardware 一致（$ ro.hardware = gaokun3）。
+#
+# 只放「不在 AOSP/TWRP 缺省行为里」的部分。/dev 下的节点（含
+# /dev/graphics/fb0、/dev/block/by-name/*、/dev/block/platform/soc@0/1c20000.pcie）
+# 由 ueventd 依据 system/etc/ueventd.rc 的 `subsystem graphics`、`dirname /dev/graphics`
+# 与 `subsystem block` 规则自动建立，不需要手工 mknod 或 symlink。
+
+on fs
+    # TWRP 内部（partitionmanager、orangefox、twrpRepacker、data 等）统一按
+    # /dev/block/bootdevice/by-name/... 取分区。这条前缀在 bootloader 启动时由
+    # ro.boot.bootdevice 插值得到，而本机走 UEFI + systemd-boot，没有 bootloader
+    # 填该属性（$ getprop ro.boot.bootdevice 为空），只能把本机 PCIe 控制器
+    # 下的 block 节点直接链到固定路径。
+    symlink /dev/block/platform/soc@0/1c20000.pcie /dev/block/bootdevice
+
+on boot
+    # 恢复模式优先提供 adb（内核已内建 USB configfs + f_fs）。
+    # 不启用 MTP：内核缺 CONFIG_USB_CONFIGFS_F_MTP，BoardConfig 已设 TW_EXCLUDE_MTP。
+    setprop sys.usb.config adb
