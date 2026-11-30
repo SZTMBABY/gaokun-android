@@ -1,0 +1,325 @@
+#!/bin/busybox sh
+# gk3diag —— recovery 诊断壳（S0）的 PID 1。
+#
+# 要回答的问题：AOSP recovery ramdisk 在本机「一进去就复位循环」，且不留痕迹
+# （cmdline 带 efi_pstore.pstore_disable=1，pstore 永远是空的；Android init 的
+# 服务级失败走的是正常 reboot() 而不是 panic，所以 init_fatal_panic 也抓不到；
+# 本机没有 /cache 分区）。现成的 recovery 里没有任何观测点可用。
+#
+# 所以先要一个自证的 ramdisk：不依赖任何 Android 组件，只要能起、能把过程写下
+# 来，就能把失败面切成两半 —— 是内核/内核参数层面起不来，还是 recovery 早期
+# 挂载/init 阶段起不来。
+#
+# 三件事：
+#   1. 分步输出到 fbcon（cmdline 里已有 console=tty0），屏幕即证据，拍照可取；
+#   2. 每步之后 fsync 到 ESP 的 gk3-diag/ 目录，复位也不丢已完成的步骤；
+#   3. 可选拉起 f_acm 串口（条目里加 gk3diag.acm=1），接宿主拿一个真 shell。
+#
+# ★ 屏幕与日志一律 ASCII。内核只编进 CONFIG_FONT_8x16（无 CJK 字形），
+#   往 fbcon 输出中文只会得到一堆方框。中文只出现在注释与文档里。
+#
+# 日志里最后一条 === step N/9 === 就是复位前跑完的那一步；屏幕上的最后一行同理。
+# 这份日志的用途是「定位到第几步」，不是复现 recovery 本身。
+
+PATH=/bin:/sbin
+export PATH
+umask 022
+
+VER="s0.1"
+TOTAL_STEPS=9
+
+TTY=/dev/console
+RUN=/run/gk3diag
+LOG=$RUN/preesp.log
+ESP_MNT=/mnt/esp
+ESP_DIR="gk3-diag"
+ESP_DEV=""
+ESP_HINT=""
+ACM_ON=0
+
+# ---------------------------------------------------------------- 输出
+
+# 一行同时进屏幕与日志。屏幕是本机唯一必然可用的通道，日志是它的可拷回版本，
+# 两者内容完全一致 —— 这样「ESP 没挂上」时人眼看到的和日志里的不会是两套事实。
+say() {
+    _t=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
+    _t=${_t%%.*}
+    printf '[%4s] %s\n' "${_t:-?}" "$*" >"$TTY" 2>/dev/null
+    [ -n "$LOG" ] && printf '[%4s] %s\n' "${_t:-?}" "$*" >>"$LOG" 2>/dev/null
+    return 0
+}
+
+step() {
+    _n=$1; shift
+    say ""
+    say "=== step $_n/$TOTAL_STEPS: $* ==="
+}
+
+# 只进日志：dmesg、/proc 全量这类内容不往屏幕上刷（刷屏会把关键几行顶走）。
+logcmd() {
+    _title=$1; shift
+    [ -n "$LOG" ] || return 0
+    printf -- '--- %s\n' "$_title" >>"$LOG" 2>/dev/null
+    "$@" >>"$LOG" 2>&1
+    printf '\n' >>"$LOG" 2>/dev/null
+    return 0
+}
+
+flush() {
+    [ -n "$LOG" ] || return 0
+    fsync "$LOG" 2>/dev/null || sync
+    return 0
+}
+
+# cmdline 里取 gk3diag.<key>=<value>。没有就返回非零。
+_opt() {
+    for _w in $(cat /proc/cmdline 2>/dev/null); do
+        case "$_w" in
+            "$1"=*) printf '%s' "${_w#*=}"; return 0 ;;
+        esac
+    done
+    return 1
+}
+
+# ---------------------------------------------------------------- step 1
+
+step 1 "mount /proc /sys /dev"
+mkdir -p /proc /sys /dev /run /tmp "$ESP_MNT" 2>/dev/null
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+if ! mount -t devtmpfs devtmpfs /dev 2>/dev/null; then
+    say "devtmpfs unavailable, falling back to tmpfs + mknod"
+    mount -t tmpfs tmpfs /dev 2>/dev/null
+    [ -c /dev/console ] || mknod -m 600 /dev/console c 5 1
+    [ -c /dev/null ]    || mknod -m 666 /dev/null    c 1 3
+fi
+mount -t tmpfs tmpfs /run 2>/dev/null
+mkdir -p "$RUN" 2>/dev/null
+[ -d "$RUN" ] || RUN=/tmp/gk3diag
+mkdir -p "$RUN" 2>/dev/null
+LOG=$RUN/preesp.log
+: >"$LOG" 2>/dev/null
+say "gk3diag $VER, buffering log at $LOG"
+flush
+
+# ---------------------------------------------------------------- step 2
+
+step 2 "identity"
+say "kernel:  $(cat /proc/sys/kernel/osrelease 2>/dev/null)"
+say "cmdline: $(cat /proc/cmdline 2>/dev/null)"
+ACM_ON=$(_opt gk3diag.acm || echo 0)
+ESP_HINT=$(_opt gk3diag.esp || true)
+say "acm=$ACM_ON esp_hint=${ESP_HINT:-none}"
+# 让内核把所有级别的消息都继续往 console 上打（默认 7 会吞掉 KERN_DEBUG）。
+dmesg -n 8 2>/dev/null
+flush
+
+# ---------------------------------------------------------------- step 3
+
+step 3 "block devices"
+_nb=$(ls /dev/nvme*n*p* /dev/mmcblk*p* /dev/sd*[0-9] 2>/dev/null | wc -l)
+say "candidate partition nodes: $_nb"
+logcmd "proc/partitions" cat /proc/partitions
+# blkid 是这一步最有价值的东西：知道分区表实际长什么样，才知道 ESP 应该在哪、
+# 以及 recovery 期望的 /system /vendor /data 是不是真的存在。
+for _d in $(ls /dev/nvme*n*p* /dev/mmcblk*p* /dev/sd*[0-9] 2>/dev/null); do
+    logcmd "blkid $_d" blkid "$_d"
+done
+[ "$_nb" -gt 0 ] && say "partition table dumped (blkid per node)"
+flush
+
+# ---------------------------------------------------------------- step 4
+
+# 判断 ESP 用内容而不是分区名：loader/entries/*.conf 存在才算。
+# 与 device/huawei/gaokun3/bin/gaokun3-ota-postinstall.sh 的 find_esp() 同一条标准。
+try_esp() {
+    _d=$1
+    [ -b "$_d" ] || return 1
+    mount -t vfat -o ro "$_d" "$ESP_MNT" 2>/dev/null || return 1
+    if ls "$ESP_MNT"/loader/entries/*.conf >/dev/null 2>&1; then
+        ESP_DEV=$_d
+        return 0
+    fi
+    umount "$ESP_MNT" 2>/dev/null
+    return 1
+}
+
+find_esp() {
+    if [ -n "$ESP_HINT" ]; then
+        case "$ESP_HINT" in
+            */*) _cand=$ESP_HINT ;;
+            *)   _cand=/dev/disk/by-partuuid/$ESP_HINT ;;
+        esac
+        [ -e "$_cand" ] || _cand=/dev/disk/by-partlabel/$ESP_HINT
+        try_esp "$_cand" && return 0
+        say "esp hint did not mount, falling back to scan"
+    fi
+    for _d in /dev/disk/by-partlabel/esp /dev/disk/by-partlabel/EFI_system_partition \
+              /dev/block/by-name/esp /dev/block/by-name/EFI_system_partition; do
+        try_esp "$_d" && return 0
+    done
+    for _d in $(ls /dev/nvme*n*p* /dev/mmcblk*p* /dev/sd*[0-9] 2>/dev/null); do
+        try_esp "$_d" && return 0
+    done
+    return 1
+}
+
+step 4 "locate ESP"
+if find_esp; then
+    say "ESP: $ESP_DEV (mounted read-only)"
+else
+    say "!! ESP not found by name or content scan"
+fi
+flush
+
+# ---------------------------------------------------------------- step 5
+
+step 5 "switch log to ESP:/$ESP_DIR/"
+if [ -n "$ESP_DEV" ]; then
+    if mount -o remount,rw "$ESP_MNT" 2>/dev/null; then
+        say "ESP remounted read-write"
+    elif umount "$ESP_MNT" 2>/dev/null &&
+         mount -t vfat -o rw "$ESP_DEV" "$ESP_MNT" 2>/dev/null; then
+        say "ESP remounted read-write (umount/mount fallback)"
+    else
+        say "!! ESP stayed read-only, log stays in RAM"
+        umount "$ESP_MNT" 2>/dev/null
+        ESP_DEV=""
+    fi
+fi
+if [ -n "$ESP_DEV" ]; then
+    mkdir -p "$ESP_MNT/$ESP_DIR" 2>/dev/null
+    if [ -d "$ESP_MNT/$ESP_DIR" ]; then
+        _n=$(cat "$ESP_MNT/$ESP_DIR/boots" 2>/dev/null)
+        case "$_n" in ''|*[!0-9]*) _n=0 ;; esac
+        _n=$((_n + 1))
+        printf '%s\n' "$_n" >"$ESP_MNT/$ESP_DIR/boots" 2>/dev/null
+        _name=$(printf '%s/boot-%03d.log' "$ESP_DIR" "$_n")
+        # 先落盘 preesp 缓冲，再把 LOG 指向 ESP —— 之后每行都直接写盘。
+        if cat "$LOG" >"$ESP_MNT/$_name" 2>/dev/null ||
+           cp "$LOG" "$ESP_MNT/$_name" 2>/dev/null; then
+            LOG="$ESP_MNT/$_name"
+            say "boot #$_n, log now ESP:/$_name"
+            flush
+        else
+            say "!! cannot create ESP:/$_name, log stays in RAM"
+        fi
+    fi
+fi
+
+# ---------------------------------------------------------------- step 6
+
+step 6 "kernel log"
+logcmd "dmesg" dmesg
+say "dmesg dumped into log"
+if [ -z "$ESP_DEV" ]; then
+    # 没有 ESP 就没有日志文件，此时最后几十行内核消息只能靠屏幕带走。
+    say "-- last kernel messages (no ESP to write to) --"
+    dmesg 2>/dev/null | tail -n 30 >>"$TTY"
+    say "-- end --"
+fi
+flush
+
+# ---------------------------------------------------------------- step 7
+
+step 7 "inventory"
+logcmd "filesystems" cat /proc/filesystems
+logcmd "mounts" cat /proc/mounts
+logcmd "modules" cat /proc/modules
+logcmd "char devices" cat /proc/devices
+logcmd "dev listing" ls -l /dev
+logcmd "sys/class/graphics" ls -l /sys/class/graphics
+logcmd "sys/class/udc" ls -l /sys/class/udc
+logcmd "sys/bus/platform/devices (usb)" ls /sys/bus/platform/devices
+for _f in /sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/stride \
+          /sys/class/graphics/fb0/bits_per_pixel /sys/class/graphics/fb0/rotate; do
+    [ -r "$_f" ] && say "fb0/${_f##*/}: $(cat "$_f" 2>/dev/null)"
+done
+for _r in /sys/class/usb_role/*/role; do
+    [ -r "$_r" ] && say "usb_role/${_r}: $(cat "$_r" 2>/dev/null)"
+done
+if [ -n "$ESP_DEV" ]; then
+    logcmd "loader/entries" ls -l "$ESP_MNT/loader/entries"
+    logcmd "loader/loader.conf" cat "$ESP_MNT/loader/loader.conf"
+    logcmd "ESP tree (depth 3)" find "$ESP_MNT" -maxdepth 3
+fi
+flush
+
+# ---------------------------------------------------------------- step 8
+
+# f_acm：一个 CDC-ACM 串口（设备侧 /dev/ttyGS0，宿主侧是一个 COM 口）。
+# 这是唯一能拿到交互 shell 的通道，但依赖三件事同时成立 —— 内核有
+# CONFIG_USB_CONFIGFS_ACM、USB 角色能切到 device、宿主认 usbser。
+# 所以做成 opt-in：失败也只是日志里几行，不影响前面 1-7 步的结论。
+acm_up() {
+    _G=/sys/kernel/config/usb_gadget/gk3diag
+    _udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+    if [ -z "$_udc" ]; then
+        say "acm: no UDC (gadget controller not enumerated)"
+        return 1
+    fi
+    say "acm: udc=$_udc"
+    mkdir -p "$_G" 2>/dev/null || { say "acm: cannot create $_G"; return 1; }
+    echo 0x1d6b >"$_G/idVendor"    2>/dev/null
+    echo 0x0104 >"$_G/idProduct"   2>/dev/null
+    echo 0x0200 >"$_G/bcdUSB"      2>/dev/null
+    echo 0x0100 >"$_G/bcdDevice"   2>/dev/null
+    mkdir -p "$_G/strings/0x409" 2>/dev/null
+    echo gaokun3  >"$_G/strings/0x409/serialnumber" 2>/dev/null
+    echo Huawei   >"$_G/strings/0x409/manufacturer" 2>/dev/null
+    echo gk3diag  >"$_G/strings/0x409/product"      2>/dev/null
+    mkdir -p "$_G/configs/c.1/strings/0x409" 2>/dev/null
+    echo diag >"$_G/configs/c.1/strings/0x409/configuration" 2>/dev/null
+    mkdir -p "$_G/functions/acm.gs0" 2>/dev/null
+    ln -sf "$_G/functions/acm.gs0" "$_G/configs/c.1/" 2>/dev/null
+    # 角色开关：写 device 才不会因为下游设备（键盘/dock）挂在 host 侧而失败。
+    # 这里不做 gk3boot 那套「有下游设备就不切」的判定 —— 诊断壳是人工在场
+    # 的一次性场景，明确要求 acm 就说明已经按预期插好了线。
+    for _r in /sys/class/usb_role/*/role; do
+        [ -w "$_r" ] && echo device >"$_r" 2>/dev/null
+    done
+    if echo "$_udc" >"$_G/UDC" 2>/dev/null; then
+        say "acm: bound to $_udc"
+    else
+        say "!! acm: UDC bind failed"
+        return 1
+    fi
+    _i=0
+    while [ "$_i" -lt 25 ]; do
+        [ -c /dev/ttyGS0 ] && break
+        sleep 0.2 2>/dev/null || sleep 1
+        _i=$((_i + 1))
+    done
+    if [ -c /dev/ttyGS0 ]; then
+        say "acm: /dev/ttyGS0 ready, shell spawned on it"
+        # 不 exec：留着 PID 1 继续喂日志与回收子进程。
+        sh -i </dev/ttyGS0 >/dev/ttyGS0 2>&1 &
+        say "acm: shell pid $!"
+    else
+        say "!! acm: /dev/ttyGS0 never appeared"
+    fi
+    return 0
+}
+
+step 8 "usb serial (f_acm)"
+if [ "$ACM_ON" = "1" ]; then
+    acm_up
+else
+    say "skipped (add gk3diag.acm=1 to the entry options to enable)"
+fi
+flush
+
+# ---------------------------------------------------------------- step 9
+
+step 9 "hold"
+say "diagnostic shell is up. the steps above are the whole evidence;"
+say "log is on the ESP at ESP:/$ESP_DIR/ (see boot-NNN.log)."
+say "the boot entry is one-shot, so the next boot returns to Android."
+[ -w /sys/power/wake_lock ] && echo gk3diag >/sys/power/wake_lock 2>/dev/null
+flush
+
+# 作为 PID 1 不能退出；sleep 占住主循环，wait 回收孤儿进程。
+while :; do
+    sleep 3600 2>/dev/null || sleep 60
+    wait 2>/dev/null
+done
