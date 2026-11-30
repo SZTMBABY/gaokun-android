@@ -32,17 +32,18 @@ jobs:
       run: |
         mkdir -p ~/orangefox
         cd ~/orangefox
-        repo init -u https://gitlab.com/OrangeFox/sync.git -b 12.1 --depth=1
-        repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+        git clone https://gitlab.com/OrangeFox/sync.git
+        cd sync
+        ./orangefox_sync.sh --branch 12.1 --path ~/fox_12.1
     
     - name: Link device tree
       run: |
-        rm -rf ~/orangefox/device/huawei/gaokun3-fox
-        ln -s $GITHUB_WORKSPACE/device-tree/device/huawei/gaokun3-fox ~/orangefox/device/huawei/gaokun3-fox
+        rm -rf ~/fox_12.1/device/huawei/gaokun3-fox
+        ln -s $GITHUB_WORKSPACE/device-tree/device/huawei/gaokun3-fox ~/fox_12.1/device/huawei/gaokun3-fox
     
     - name: Build recovery
       run: |
-        cd ~/orangefox
+        cd ~/fox_12.1
         export ALLOW_MISSING_DEPENDENCIES=true
         source build/envsetup.sh
         lunch twrp_gaokun3-eng
@@ -53,5 +54,5 @@ jobs:
       with:
         name: orangefox-gaokun3
         path: |
-          ~/orangefox/out/target/product/gaokun3/recovery.img
-          ~/orangefox/out/target/product/gaokun3/ramdisk-recovery.cpio
+          ~/fox_12.1/out/target/product/gaokun3/recovery.img
+          ~/fox_12.1/out/target/product/gaokun3/ramdisk-recovery.cpio
