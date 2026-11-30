@@ -1,18 +1,25 @@
-# 预编译内核与设备树占位目录
+# 预编译内核与设备树目录
 
-**注意**：本目录中的文件是用于 GitHub Actions 云构建的**占位文件**。
+本目录按与本仓 Android 树 `device/huawei/gaokun3/prebuilt-boot/` 相同的规矩处理：**二进制不入库**，整目录忽略、只放行本文件。构建前由 CI 现造占位件，或由本机自备真实产物放进来。
 
-## 当前文件
+## 为什么需要这两个文件
 
-- `vmlinuz.efi`: 从 nabu (Xiaomi Pad 5) OrangeFox 提取的内核（4.14.336，骁龙 870），**仅作构建占位**
-- `dtb/gaokun3.dtb`: 最小占位文件
+OrangeFox 的 `build/tasks/kernel.mk` 看不到内核源码树时（`BoardConfig.mk` 显式把 `TARGET_KERNEL_SOURCE` 置空），必须由 `TARGET_PREBUILT_KERNEL` 给出内核，否则在配置阶段就报 `"NO KERNEL"` 中止。`BOARD_PREBUILT_DTBIMAGE_DIR` 同理，它一旦非空，`kernel.mk` 就跳过「自己编 dtb」的整段规则，改由该目录提供。这是即使只做 recovery 也绕不开的构建系统前置。
 
-## Recovery 构建说明
+## 目录内容
 
-OrangeFox recovery 构建系统要求提供 `TARGET_PREBUILT_KERNEL` 和 `BOARD_PREBUILT_DTBIMAGE_DIR`，即使是 recovery-only 构建。这些文件用于满足构建系统的检查，实际 recovery.img 可能不会包含或使用这些内核/dtb。
+- `vmlinuz.efi`：`TARGET_PREBUILT_KERNEL` 指向它。
+- `dtb/gaokun3.dtb`：`BOARD_PREBUILT_DTBIMAGE_DIR` 指向 `dtb/`。该目录下必须**只有一个** `.dtb`，否则会把 `*.dtb` 按文件名排序首尾拼接。
 
-真正的 gaokun3 内核（主线 Linux 7.2.y + SC8280XP 补丁）和设备树应在外部构建，参见 `device/huawei/gaokun3/prebuilt-boot/README.md`。
+两者都不入库。CI 用 `.github/workflows/build-orangefox.yml` 的 *Generate build placeholders* 步骤现造最小占位件，只为让构建系统过检查：这样产出的 `recovery.img` 里内核段与 DTB 段都是无意义数据，**整镜像不可刷**，只能从中取出 ramdisk。
 
-## 构建流程
+## 用真实产物替换
 
-GitHub Actions workflow 会将 `device/huawei/gaokun3-fox/` 链接为 `device/huawei/gaokun3/`，因此 `BoardConfig.mk` 中的路径 `device/huawei/gaokun3/prebuilt-boot/` 会正确指向本目录。
+本机是 UEFI + 主线内核，recovery 由 ESP 上的 BLS 条目加载，实际生效的是 ramdisk；内核与 DTB 来自 Android 侧同一套 `device/huawei/gaokun3/prebuilt-boot/`。要从 `recovery.img` 里取出可直接用的构件时，在构建前把真实文件放到这两个位置：
+
+```sh
+cp /path/to/vmlinuz.efi        device/huawei/gaokun3-fox/prebuilt-boot/vmlinuz.efi
+cp /path/to/gaokun3.dtb        device/huawei/gaokun3-fox/prebuilt-boot/dtb/gaokun3.dtb
+```
+
+要求见 [Android 树的预编译启动资源说明](../../gaokun3/prebuilt-boot/README.md)。

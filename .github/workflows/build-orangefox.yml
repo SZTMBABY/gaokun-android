@@ -41,6 +41,16 @@ jobs:
         python3 "$GITHUB_WORKSPACE/device-tree/scripts/crdroid-tree-fixes.py" \
           --orangefox-12.1 "$HOME/fox_12.1"
 
+    - name: Generate build placeholders
+      shell: bash
+      run: |
+        # prebuilt-boot 的二进制不入库（见该目录 README）。构建系统要求
+        # TARGET_PREBUILT_KERNEL 与 BOARD_PREBUILT_DTBIMAGE_DIR 都指向真实文件，
+        # 否则 kernel.mk 报 "NO KERNEL" 中止。这里现造最小占位件：够过检查即可，
+        # 产出的 recovery.img 内核段与 DTB 段都是无意义数据，不可刷。
+        python3 "$GITHUB_WORKSPACE/device-tree/scripts/fox-prebuilt-placeholder.py" \
+          "$GITHUB_WORKSPACE/device-tree/device/huawei/gaokun3-fox/prebuilt-boot"
+
     - name: Stage device tree
       shell: bash
       run: |

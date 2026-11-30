@@ -35,7 +35,7 @@ lunch twrp_gaokun3-eng
 mka recoveryimage
 ```
 
-实验分支随设备树提供的`prebuilt-boot/`只用于验证编译。需要匹配本机内核的产物时，应在构建前用实际的`vmlinuz.efi`和`dtb/gaokun3.dtb`替换占位文件（要求见[预编译启动资源说明](../gaokun3/prebuilt-boot/README.md)）。`BoardConfig.mk`显式清空`TARGET_KERNEL_SOURCE`，让构建使用预编译内核。
+`prebuilt-boot/`不入库（二进制整目录忽略、只放行README）。CI在构建前现造占位件，只为让构建系统过检查，产出的`recovery.img`内核段与DTB段都是无意义数据，**整镜像不可刷**；本机自建时用真实的`vmlinuz.efi`和`dtb/gaokun3.dtb`替换（要求见[预编译启动资源说明](prebuilt-boot/README.md)）。`BoardConfig.mk`显式清空`TARGET_KERNEL_SOURCE`，让构建使用预编译内核。
 
 本机从UEFI加载独立的recovery ramdisk。这里的`recoveryimage`用于生成供提取ramdisk的`$(PRODUCT_OUT)/recovery.img`。
 
