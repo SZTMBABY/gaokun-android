@@ -36,6 +36,11 @@ jobs:
         cd sync
         ./orangefox_sync.sh --branch 12.1 --path ~/fox_12.1
     
+    - name: Apply OrangeFox 12.1 patches
+      run: |
+        python3 "$GITHUB_WORKSPACE/device-tree/scripts/crdroid-tree-fixes.py" \
+          --orangefox-12.1 "$HOME/fox_12.1"
+
     - name: Stage device tree
       shell: bash
       run: |
