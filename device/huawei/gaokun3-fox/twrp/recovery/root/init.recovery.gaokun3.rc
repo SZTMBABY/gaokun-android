@@ -1,0 +1,51 @@
+# Huawei MateBook E Go (gaokun3 / SC8280XP) 的 recovery 专用 init 片段。
+#
+# 由 /init.rc 顶部 `import /init.recovery.${ro.hardware}.rc` 引入，所以文件名
+# 必须与 ro.hardware 完全一致：实测 getprop ro.hardware = gaokun3。
+#
+# 本文件只做那些「不在 AOSP/TWRP 缺省行为里」的事，能省则省：
+# /dev 下的节点（含 /dev/graphics/fb0、/dev/block/by-name/*、
+# /dev/block/platform/soc@0/1c20000.pcie）全部由 ueventd 依据
+# system/etc/ueventd.rc 的 `subsystem graphics` / `dirname /dev/graphics`
+# 规则与 block 子系统规则自动建立，不需要手工 mknod 或 symlink。
+#
+# 注意命令类别：主 init.rc 的 `on boot` 只 class_start default，没有
+# class_start core，因此新加的服务必须写 class default，写成 class core
+# 会永远不启动（这是 OrangeFox 与主线 init 的差别，容易踩）。
+
+on fs
+    # 最先拉起取证服务。它自己会挂 ESP 并重试，所以放在最前面 ——
+    # 这条动作里还有可能失败的 symlink，不能让它挡在前面。
+    start gk3log
+
+    # TWRP 里到处硬编码 /dev/block/bootdevice/by-name/...（partitionmanager、
+    # orangefox、twrpRepacker、data 都查这个前缀），而 UEFI 启动没有
+    # bootloader 传 ro.boot.bootdevice（实测 getprop 为空），所以无法像
+    # 高通设备那样用 ${ro.boot.bootdevice} 插值，只能写死本机的 PCIe 控制器。
+    symlink /dev/block/platform/soc@0/1c20000.pcie /dev/block/bootdevice
+
+on boot
+    # 恢复模式优先提供 adb（内核已内建 USB configfs + f_fs）。
+    # MTP 不启用：内核缺 CONFIG_USB_CONFIGFS_F_MTP，BoardConfig 已设 TW_EXCLUDE_MTP。
+    setprop sys.usb.config adb
+
+# 现场取证：把 uptime 序列、dmesg、TWRP 自己的日志持续倒到 ESP。
+#
+# 起因：真机验证时「logo 画出后崩溃，整机 3-4 秒一轮」，而 /tmp 是 tmpfs，
+# 进程一死日志全丢，屏幕又是纯 ASCII 的 fbcon ⇒ 不落盘就完全查不下去。
+# 实测本机也没有 ramoops（/proc/device-tree/reserved-memory 无该节点）且
+# cmdline 带 efi_pstore.pstore_disable=1，内核崩溃同样零残留。
+#
+# 不加 oneshot：进程退出要让 init 重新拉起，这样循环重启期间也有记录。
+# ESP 由脚本自己挂。注意路径陷阱：S0 诊断壳当初挂 ESP 用的是
+# /dev/nvme0n1p1（devtmpfs 直连节点），而 recovery 的 /dev 未必是
+# devtmpfs、也未必有 /dev/block/ 这一层，所以 gk3log.sh 里两种都试。
+service gk3log /system/bin/busybox sh /gk3log.sh
+    class default
+    user root
+    group root
+    # console：把标准输出接到 /dev/console，也就是 tty0 -> fbcon -> 屏幕。
+    # 这是唯一既不依赖挂载成功、也不依赖「循环结束时脚本还活着」的证据
+    # 通道。脚本开头把 /proc/mounts、ls /dev、/proc/partitions 直接打出来，
+    # 用户拍一张照片就知道 recovery 里 /dev 到底长什么样。
+    console
