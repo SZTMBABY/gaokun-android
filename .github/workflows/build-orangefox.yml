@@ -39,8 +39,8 @@ jobs:
     - name: Link device tree
       run: |
         mkdir -p ~/fox_12.1/device/huawei
-        rm -rf ~/fox_12.1/device/huawei/gaokun3-fox
-        ln -s $GITHUB_WORKSPACE/device-tree/device/huawei/gaokun3-fox ~/fox_12.1/device/huawei/gaokun3-fox
+        rm -rf ~/fox_12.1/device/huawei/gaokun3
+        ln -s $GITHUB_WORKSPACE/device-tree/device/huawei/gaokun3-fox ~/fox_12.1/device/huawei/gaokun3
     
     - name: Build recovery
       run: |
