@@ -43,6 +43,7 @@ jobs:
         ln -s $GITHUB_WORKSPACE/device-tree/device/huawei/gaokun3-fox ~/fox_12.1/device/huawei/gaokun3
     
     - name: Build recovery
+      shell: bash {0}
       run: |
         cd ~/fox_12.1
         export ALLOW_MISSING_DEPENDENCIES=true
