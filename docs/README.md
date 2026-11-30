@@ -53,6 +53,7 @@
 | [dev/release-checklist.md](dev/release-checklist.md) | 候选版与正式版发布回归测试清单（自动检查 / 核心冒烟 / 按改动触发专项 / 日常观察与按需测量 / 宿主机发版核对） |
 | [dev/hw/README.md](dev/hw/README.md) | 硬件原始转储：后摄模组EEPROM镜像与[BIOS 2.16解包工具及清单](dev/hw/bios-2.16/README.md) |
 | [dev/fingerprint/README.md](dev/fingerprint/README.md) | 指纹Windows侧专有二进制本地逆向报告目录说明 |
+| [dev/recovery.md](dev/recovery.md) | 恢复模式接线：没有recovery分区时如何经`vendor`走OTA把ramdisk铺到ESP、BLS条目从android条目派生、默认不建条目的原因、更换第三方recovery的改动边界 |
 
 ## 三、各代码目录内的模块说明
 
@@ -62,6 +63,7 @@
 - 安装器：[`installer/tools/README.md`](../installer/tools/README.md)、[`installer/live/README.md`](../installer/live/README.md)、[`installer/common/README.md`](../installer/common/README.md)、[`installer/windows/README.md`](../installer/windows/README.md)
 - 补丁队列：[`patches/README.md`](../patches/README.md)、[`patches/libcamera/README.md`](../patches/libcamera/README.md)、[`patches/resukisu/README.md`](../patches/resukisu/README.md)
 - 设备树HAL、音频后处理与内置配置：[`camera/README.md`](../device/huawei/gaokun3/camera/README.md)、[`fingerprint/README.md`](../device/huawei/gaokun3/fingerprint/README.md)、[`power/README.md`](../device/huawei/gaokun3/power/README.md)、[`sensors-hal/README.md`](../device/huawei/gaokun3/sensors-hal/README.md)、[`ssc/README.md`](../device/huawei/gaokun3/ssc/README.md)、[`micarray/README.md`](../device/huawei/gaokun3/micarray/README.md)、[`denoise/README.md`](../device/huawei/gaokun3/denoise/README.md)、[`speakerfx/README.md`](../device/huawei/gaokun3/speakerfx/README.md)、[`effects/README.md`](../device/huawei/gaokun3/effects/README.md)、[`wifi/regdb/README.md`](../device/huawei/gaokun3/wifi/regdb/README.md)
+- 第三方recovery设备树：[`device/huawei/gaokun3-fox/README.md`](../device/huawei/gaokun3-fox/README.md)（OrangeFox，产物只取ramdisk；接线见[dev/recovery.md](dev/recovery.md)）
 - 构建输入准备：[`firmware/README.md`](../device/huawei/gaokun3/firmware/README.md)、[`hexagonrpcd-root/README.md`](../device/huawei/gaokun3/hexagonrpcd-root/README.md)、[`prebuilt-boot/README.md`](../device/huawei/gaokun3/prebuilt-boot/README.md)、[`prebuilt-apps/fcitx5/README.md`](../device/huawei/gaokun3/prebuilt-apps/fcitx5/README.md)
 - 调试、bringup与性能脚本：[`tools/fingerprint-bringup/README.md`](../tools/fingerprint-bringup/README.md)、[`scripts/touch/README.md`](../scripts/touch/README.md)、[`scripts/perf/README.md`](../scripts/perf/README.md)、[`scripts/selinux/README.md`](../scripts/selinux/README.md)、[`scripts/s2idle/README.md`](../scripts/s2idle/README.md)、[`scripts/gmu-forensics/README.md`](../scripts/gmu-forensics/README.md)、[`scripts/camera/README.md`](../scripts/camera/README.md)、[`scripts/ssc/README.md`](../scripts/ssc/README.md)
 
