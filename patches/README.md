@@ -36,6 +36,7 @@
 | [`libcamera/`](libcamera/) | 上游`libcamera`（替换`external/libcamera`） | [`scripts/camera/setup-libcamera-tree.sh`](../scripts/camera/setup-libcamera-tree.sh) | 详见[`libcamera/README.md`](libcamera/README.md) |
 | [`e2fsprogs/`](e2fsprogs/) | Debian `e2fsprogs` 1.47.2-3（Windows安装器自带的`mke2fs.exe`） | [`installer/backend/mke2fs/build.sh`](../installer/backend/mke2fs/build.sh) | `-E android_sparse`下跨块的按字节读写（1 KiB块时`zap_sector()`越界） |
 | [`resukisu/`](resukisu/) | 内核树内`KernelSU/`子模块 | [`scripts/kernel-setup-resukisu.sh`](../scripts/kernel-setup-resukisu.sh) | Linux 7.2+内核API兼容适配（恢复`strncpy()`；符号链接与Kconfig/Makefile接入由脚本完成） |
+| [`orangefox/`](orangefox/) | OrangeFox `bootable/recovery`（TeamWin 12.1） | [`scripts/orangefox-apply-patches.sh`](../scripts/orangefox-apply-patches.sh) | 不启用加密时备份路径仍引用`AID_MEDIA_RW`，需直接包含平台头文件 |
 
 ## 编号与维护规范
 
@@ -47,7 +48,7 @@
      - `Pending`：通用的驱动修复、DTS节点或功能补丁，具备向上游投递的价值。
      - `Inappropriate [<reason>]`：仅限本地维护的补丁（如`[Android-specific]`、`[firmware workaround]`、`[device-specific policy]`等），不向上游主线投递。
 3. **内核补丁正交性**：[`kernel/`](kernel/)下各子系统目录修改的内核源文件互不重叠；同一子系统内存在上下文依赖的补丁按本地序号先后排列，由[`scripts/kernel-apply-patches.sh`](../scripts/kernel-apply-patches.sh)的`KPATCHES`数组显式定义应用顺序。
-4. **AOSP补丁**：[`android/`](android/)下每个目录对应一个项目，目录与项目路径的对应关系在[`scripts/crdroid-tree-fixes.py`](../scripts/crdroid-tree-fixes.py)的`PROJECTS`中。脚本把目录中的补丁按编号依次打在该项目的清单版本上，编号即应用顺序，放进目录即生效；补丁之间有上下文依赖时，依赖方编号在后。
+4. **AOSP补丁**：[`android/`](android/)下每个目录对应一个项目，目录与项目路径的对应关系在[`scripts/crdroid-tree-fixes.py`](../scripts/crdroid-tree-fixes.py)的`PROJECTS`中。脚本把目录中的补丁按编号依次打在该项目的清单版本上，编号即应用顺序，放进目录即生效；补丁之间有上下文依赖时，依赖方编号在后。**不属于crDroid源码树的目标（如OrangeFox自带`bootable/recovery`）不要放进`android/`**——那条通路按`PROJECTS`映射项目路径，且遇到未登记目录会直接失败；各自新建顶层目录与消费脚本，见[`orangefox/`](orangefox/)。
 5. **验证命令**：
    - 核对内核树与配方逐字节一致：`bash scripts/kernel-apply-patches.sh <内核树路径> --verify`
    - 核对文档链接完整性：`python3 -I scripts/check-doc-links.py`

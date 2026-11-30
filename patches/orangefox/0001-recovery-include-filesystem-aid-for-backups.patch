@@ -1,0 +1,28 @@
+From: SZTMBABY <316590463+SZTMBABY@users.noreply.github.com>
+Subject: [PATCH] recovery: include the filesystem AID definitions for backups
+
+The backup path uses AID_MEDIA_RW even when recovery crypto is disabled.
+That configuration can build without any transitive include of the
+filesystem ID header, leaving the identifier undeclared.
+
+Include the Android platform header directly so that the ownership of
+backup directories is preserved across build configurations.
+
+Origin: local
+Upstream-Status: Pending
+---
+ partitionmanager.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index b52a7d4..15faaed 100644
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -61,6 +61,7 @@
+ #include <libgsi/libgsi.h>
+ #include <liblp/builder.h>
+ #include <libsnapshot/snapshot.h>
++#include <private/android_filesystem_config.h>
+ #include "variables.h"
+ #include "twcommon.h"
+ #include "partitions.hpp"
