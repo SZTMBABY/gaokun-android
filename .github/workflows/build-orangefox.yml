@@ -66,6 +66,33 @@ jobs:
         mkdir -p "$(dirname "$target_dir")"
         cp -a "$source_dir" "$target_dir"
     
+    - name: Reclaim disk and add swap
+      shell: bash
+      run: |
+        # 16.0用完整AOSP manifest（989个project），sync后体积远大于12.1的
+        # minimal manifest，而托管runner的根分区只有十几GB可用；runner在磁盘
+        # 低于100MB阈值时会直接把job判为取消。这里先删掉本构建用不到的预装件。
+        # 内存同理：soong分析树时峰值超过runner的15.6GB（构建日志自己提示最小
+        # 需要16GB），加swap兜住峰值，避免分析阶段被系统回收。
+        # systemd-oomd在Ubuntu 22.04默认启用，按PSI压力给整个cgroup发SIGTERM，
+        # 它和swap配合时更容易误伤长时间静默的分析阶段，停掉。
+        echo '=== systemd-oomd state before disable ==='
+        systemctl is-enabled systemd-oomd || true
+        systemctl is-active systemd-oomd || true
+        sudo systemctl disable --now systemd-oomd || true
+        sudo systemctl mask systemd-oomd || true
+        sudo swapoff -a || true
+        sudo rm -f /swapfile
+        sudo fallocate -l 12G /swapfile || \
+          sudo dd if=/dev/zero of=/swapfile bs=1M count=12288 status=none
+        sudo chmod 600 /swapfile
+        sudo mkswap /swapfile
+        sudo swapon /swapfile
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+          /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go || true
+        free -h
+        df -h /
+    
     - name: Build recovery
       shell: bash
       run: |
@@ -89,7 +116,25 @@ jobs:
           echo '::error::Expected product twrp_gaokun3 and device gaokun3'
           exit 1
         fi
+        # soong是Go写的，默认堆到2倍才回收。GOGC=50改成1.5倍，峰值降约四分之一，
+        # 代价是分析阶段慢一些。
+        export GOGC=50
         mka recoveryimage -j"$(nproc --all)" || exit $?
+
+    - name: Dump memory and OOM diagnostics
+      if: always()
+      shell: bash
+      run: |
+        # soong_build被杀时只留下exit 143/signal killed，日志里分不清是内核OOM、
+        # 还是runner按磁盘或内存阈值取消。这一步把判据留进日志。
+        echo '=== free ==='
+        free -h || true
+        echo '=== oom-kill ==='
+        sudo dmesg -T 2>/dev/null | grep -iE 'out of memory|oom-kill|killed process' | tail -20 \
+          || echo 'no oom-kill line in dmesg'
+        echo '=== systemd-oomd ==='
+        sudo journalctl -u systemd-oomd --no-pager -n 20 2>/dev/null \
+          || echo 'no systemd-oomd journal'
     
     - name: Upload recovery image
       uses: actions/upload-artifact@v4
