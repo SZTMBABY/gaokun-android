@@ -127,7 +127,48 @@ jobs:
         # soong是Go写的，默认堆到2倍才回收。GOGC=50改成1.5倍，峰值降约四分之一，
         # 代价是分析阶段慢一些。
         export GOGC=50
-        mka recoveryimage -j"$(nproc --all)" || exit $?
+        resource_snapshot() {
+          echo "[SOONG-DIAG] snapshot utc=$(date -u +%FT%TZ)"
+          free -b || true
+          grep -E '^(MemAvailable|MemFree|SwapFree|SwapTotal):' /proc/meminfo || true
+          for resource in cpu memory io; do
+            echo "[SOONG-DIAG] pressure $resource"
+            cat "/proc/pressure/$resource" 2>/dev/null || true
+          done
+          cgroup_dir="/sys/fs/cgroup$(awk -F: '$1 == 0 { print $3 }' /proc/self/cgroup)"
+          for metric in current peak max events; do
+            for cgroup_file in "$cgroup_dir/memory.$metric" "/sys/fs/cgroup/memory.$metric"; do
+              if [[ -r "$cgroup_file" ]]; then
+                echo "[SOONG-DIAG] $cgroup_file"
+                cat "$cgroup_file" || true
+              fi
+            done
+          done
+          echo '[SOONG-DIAG] largest processes by RSS'
+          ps -eo pid,ppid,stat,pcpu,pmem,rss,vsz,etime,comm --sort=-rss | head -n 12 || true
+          echo '[SOONG-DIAG] active build processes'
+          pgrep -af '[s]oong_build|[s]oong_ui|[n]inja' | head -n 20 || true
+        }
+        resource_snapshot
+        (
+          while sleep 30; do
+            resource_snapshot
+          done
+        ) &
+        diag_pid=$!
+        trap 'kill "$diag_pid" 2>/dev/null || true' EXIT
+        set +e
+        mka recoveryimage -j"$(nproc --all)"
+        build_status=$?
+        set -e
+        kill "$diag_pid" 2>/dev/null || true
+        wait "$diag_pid" 2>/dev/null || true
+        trap - EXIT
+        resource_snapshot
+        echo '[SOONG-DIAG] kernel OOM events'
+        sudo dmesg -T 2>/dev/null | grep -iE 'out of memory|oom-kill|killed process' | tail -n 40 || true
+        sudo journalctl -k --no-pager 2>/dev/null | grep -iE 'out of memory|oom-kill|killed process' | tail -n 40 || true
+        exit "$build_status"
 
     - name: Dump memory and OOM diagnostics
       if: always()
