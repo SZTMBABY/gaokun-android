@@ -605,7 +605,10 @@ def apply_patch_file(tree: pathlib.Path, project: str, patch_name: str,
         return "已打过（上下文被 " + "、".join(covered_by) + " 改过，撤掉它们后反向检查通过）"
     chk = git("apply", "--check", str(patch))
     if chk.returncode != 0:
-        return "✗ 打不上（既不是已应用、也不干净）：" + chk.stderr.strip().splitlines()[0] if chk.stderr.strip() else "✗ 打不上"
+        # stderr的第一行常常是文件模式警告（上游把源文件存成了100755，补丁头写的是100644），
+        # 那不是失败原因，真正的报错跟在后面。
+        lines = [ln for ln in chk.stderr.strip().splitlines() if not ln.startswith("warning:")]
+        return "✗ 打不上（既不是已应用、也不干净）：" + (lines[0] if lines else "?")
     r = git("apply", str(patch))
     if r.returncode != 0:
         return "✗ 应用失败：" + (r.stderr.strip().splitlines()[0] if r.stderr.strip() else "?")
@@ -1307,6 +1310,16 @@ def main():
         if version not in ("12.1", "14.1", "16.0") or len(sys.argv) != 3:
             sys.exit("用法：crdroid-tree-fixes.py --orangefox-<12.1|14.1|16.0> <OrangeFox源码树>")
         tree = pathlib.Path(sys.argv[2]).expanduser()
+        # 补丁只加一行：partitionmanager.cpp 的备份路径用了AID_MEDIA_RW，需要
+        # <private/android_filesystem_config.h>。fox_14.1 的上游已经自己加了
+        # 这一行（`#include <private/android_filesystem_config.h> /* for AID_SYSTEM */`），
+        # 补丁反而"打不上"——目标文件里已经有这一行，再插一处是重复的。
+        # 12.1 与16.0 都还缺，才需要打。判据是目标文件里有没有这个头，不是版本号。
+        inc = tree / "bootable/recovery/partitionmanager.cpp"
+        if inc.exists() and "android_filesystem_config.h" in inc.read_text(
+                encoding="utf-8", errors="replace"):
+            print(f"OrangeFox {version} recovery: 无需改动（partitionmanager.cpp 已包含该 include）")
+            sys.exit(0)
         result = apply_patch_file(tree, "bootable/recovery",
                                   "android/bootable-recovery/0001-recovery-include-filesystem-aid-for-backups.patch")
         print(f"OrangeFox {version} recovery: {result}")
