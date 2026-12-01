@@ -32,7 +32,7 @@ if [ -z "$1" -a -z "$FOX_BUILD_DEVICE" ]; then
    fox_get_target_device
 fi
 
-# Minimal configuration for OrangeFox 12.1
+# Minimal configuration for OrangeFox 16.0
 # Removed FOX_VIRTUAL_AB_DEVICE and FOX_AB_DEVICE which may cause conflicts
 
 if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then

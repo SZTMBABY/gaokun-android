@@ -33,5 +33,5 @@
 
 /misc       emmc    /dev/block/by-name/misc     flags=display="Misc"
 
-# USB OTG：插上 U 盘后内核给的是 /dev/block/sd*，具体号由枚举顺序决定。
-/usb_otg    vfat    /dev/block/sdg1    /dev/block/sdg    flags=fsflags=utf8;display="USB Storage";storage;wipeingui;removable
+# USB OTG：本机内置盘是 NVMe，USB 存储的第一个 SCSI 盘就是 /dev/block/sda。
+/usb_otg    vfat    /dev/block/sda1    /dev/block/sda    flags=fsflags=utf8;display="USB Storage";storage;wipeingui;removable

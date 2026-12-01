@@ -13,6 +13,29 @@
 # class_start core，因此新加的服务必须写 class default，写成 class core
 # 会永远不启动（这是 OrangeFox 与主线 init 的差别，容易踩）。
 
+# USB gadget 走 configfs，不用旧式 /sys/class/android_usb。
+#
+# 上游 init.rc 在 early-init 里把 sys.usb.configfs 设成 0，整份树里没有任何
+# 地方会把它改回 1，于是 adb 永远走 android_usb 分支，而主线内核不提供
+# /sys/class/android_usb，gadget 绑不上 UDC，adb 也就不枚举。必须在这里
+# 抢先改回来。触发器要写 on init：init.rc 里建 gadget 的那段用的是
+# `on fs && property:sys.usb.configfs=1`，只在 fs 事件发生的那一刻看这个值。
+#
+# sys.usb.controller 是绑 UDC 时用的名字，与 Android 侧 device.mk 里的取值
+# 一致（本机靠近电源键的那个 USB-C 口是 a600000.usb，另外两口只做 host）。
+# 不设它，init.rc 最后一步 `write /config/usb_gadget/g1/UDC ${sys.usb.controller}`
+# 会写进空字符串。
+#
+# ro.recovery.usb.* 这三个属性在整份 OrangeFox 树里没有任何地方赋值，init.rc
+# 却拿它们拼 idVendor 与 idProduct。不补就是写出 "0x" 这种非法值，gadget 建
+# 不起来。取 Android 侧的 18D1:D001，与 recovery 历来用的 VID/PID 一致。
+on init
+    setprop sys.usb.configfs 1
+    setprop sys.usb.controller a600000.usb
+    setprop ro.recovery.usb.vid 18D1
+    setprop ro.recovery.usb.adb.pid D001
+    setprop ro.recovery.usb.fastboot.pid 4EE0
+
 on fs
     # 最先拉起取证服务。它自己会挂 ESP 并重试，所以放在最前面 ——
     # 这条动作里还有可能失败的 symlink，不能让它挡在前面。
@@ -25,8 +48,10 @@ on fs
     symlink /dev/block/platform/soc@0/1c20000.pcie /dev/block/bootdevice
 
 on boot
-    # 恢复模式优先提供 adb（内核已内建 USB configfs + f_fs）。
-    # MTP 不启用：内核缺 CONFIG_USB_CONFIGFS_F_MTP，BoardConfig 已设 TW_EXCLUDE_MTP。
+    # 恢复模式优先提供 adb。前置条件是上面 on init 的两条属性已经生效。
+    # MTP 不启用：它的协议在用户态走 FunctionFS，而 init.rc 里只建了
+    # ffs.adb 与 ffs.fastboot，没有 ffs.mtp 与 mtp,adb 触发器；要开得先补齐
+    # 那两段，BoardConfig 因而设了 TW_EXCLUDE_MTP。
     setprop sys.usb.config adb
 
 # 现场取证：把 uptime 序列、dmesg、TWRP 自己的日志持续倒到 ESP。

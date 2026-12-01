@@ -18,15 +18,15 @@ cp -a <本仓>/device/huawei/gaokun3-fox <OrangeFox 树>/device/huawei/gaokun3
 
 ## 二、构建
 
-实验分支的CI使用OrangeFox 12.1的独立源码树。按[OrangeFox构建指南](https://wiki.orangefox.tech/dev/building)用官方同步脚本准备源码，应用[Recovery补丁队列](../../../patches/android/bootable-recovery/)，再复制设备树：
+实验分支的CI使用OrangeFox 16.0的独立源码树。按[OrangeFox构建指南](https://wiki.orangefox.tech/dev/building)用官方同步脚本准备源码，应用[Recovery补丁队列](../../../patches/android/bootable-recovery/)，再复制设备树：
 
 ```sh
 git clone https://gitlab.com/OrangeFox/sync.git orangefox-sync
-(cd orangefox-sync && ./orangefox_sync.sh --branch 12.1 --path "$HOME/fox_12.1")
-cd "$HOME/fox_12.1"
+(cd orangefox-sync && ./orangefox_sync.sh --branch 16.0 --path "$HOME/fox_16.0")
+cd "$HOME/fox_16.0"
 
 repo_dir=/path/to/Gaokun-Android
-python3 "$repo_dir/scripts/crdroid-tree-fixes.py" --orangefox-12.1 "$PWD"
+python3 "$repo_dir/scripts/crdroid-tree-fixes.py" --orangefox-16.0 "$PWD"
 mkdir -p device/huawei
 cp -a "$repo_dir/device/huawei/gaokun3-fox" device/huawei/gaokun3
 
@@ -34,6 +34,8 @@ source build/envsetup.sh
 lunch twrp_gaokun3-eng
 mka recoveryimage
 ```
+
+16.0的同步方式与12.1不同：同步脚本直接拉[完整manifest](https://gitlab.com/OrangeFox/Manifest)，不再走minimal manifest加补丁的老路，源码树内有`bootable/recovery`与`vendor/twrp`，不需要另外克隆。树里还自带参考设备`device/xiaomi/mondrian`，与我们要拷入的`gaokun3`不冲突。
 
 `prebuilt-boot/`不入库（二进制整目录忽略、只放行README）。CI在构建前现造占位件，只为让构建系统过检查，产出的`recovery.img`内核段与DTB段都是无意义数据，**整镜像不可刷**；本机自建时用真实的`vmlinuz.efi`和`dtb/gaokun3.dtb`替换（要求见[预编译启动资源说明](prebuilt-boot/README.md)）。`BoardConfig.mk`显式清空`TARGET_KERNEL_SOURCE`，让构建使用预编译内核。
 
@@ -92,13 +94,13 @@ TWRP 大量硬编码 `/dev/block/bootdevice/by-name/...`，而 UEFI 启动没有
 
 ### MTP
 
-内核缺 `CONFIG_USB_CONFIGFS_F_MTP` / `CONFIG_USB_CONFIGFS_F_PTP`，所以 `TW_EXCLUDE_MTP := true`，USB 只提供 adb。
+MTP的协议在用户态走FunctionFS，与内核的`CONFIG_USB_CONFIGFS_F_MTP`无关。这里关掉它的原因是recovery的`init.rc`只建了`ffs.adb`与`ffs.fastboot`，没有`ffs.mtp`的functions与`mtp,adb`触发器，切到MTP只会报错。要开得先在设备树的rc里补齐那两段，`TW_EXCLUDE_MTP := true`才可以去掉。
 
 ### Virtual A/B
 
 `AB_OTA_UPDATER := true`，`system` / `system_ext` / `product` / `vendor` 都在 `super` 里。`twrp.fstab` 里这四条必须带 `logical`（→ `Is_Super = true`，走 `Prepare_Super_Volume` 建 dm 节点），只写 `slotselect` 不够。
 
-当前12.1实验配置的`vendorsetup.sh`只启用Bash、sed和tar工具，Virtual A/B产品配置由`device-gaokun3.mk`继承。
+当前16.0配置的`vendorsetup.sh`只启用Bash、sed和tar工具，Virtual A/B产品配置由`device-gaokun3.mk`继承。
 
 `BoardConfig.mk` 里**不要**设 `OF_AB_DEVICE_WITH_RECOVERY_PARTITION`。`refs/fox-recovery/orangefox.mk` 在 `AB_OTA_UPDATER=true` 时已自动置 `FOX_AB_DEVICE := 1`；再设前者会额外定义 `-DOF_AB_DEVICE_WITH_RECOVERY_PARTITION`，让 `data.cpp`、`partitionmanager.cpp`、`twrp-functions.cpp`、`twrpRepacker.cpp` 都去找本机不存在的 `/recovery` 分区。参考设备 `mondrian` 设了这一项，不要照抄。
 
@@ -112,7 +114,7 @@ TWRP 大量硬编码 `/dev/block/bootdevice/by-name/...`，而 UEFI 启动没有
 
 ## 五、验证
 
-完整构建在同步了OrangeFox 12.1源码的Linux环境中验证。先确认`lunch twrp_gaokun3-eng`选中了`gaokun3`，再构建并检查ramdisk。设备树还可以做以下检查：
+完整构建在同步了OrangeFox 16.0源码的Linux环境中验证。先确认`lunch twrp_gaokun3-eng`选中了`gaokun3`，再构建并检查ramdisk。设备树还可以做以下检查：
 
 - 语法：`grep -c $'\t' BoardConfig.mk`（AOSP makefile 用空格缩进），`bash -n vendorsetup.sh`
 - 分区表里出现的每个块设备都必须在设备上真实存在：
@@ -128,5 +130,5 @@ TWRP 大量硬编码 `/dev/block/bootdevice/by-name/...`，而 UEFI 启动没有
 - **没有 recovery 分区**，recovery 只能从 ESP 引导，无法用 `fastboot flash recovery`。
 - **只出 recovery.img**，不做 OTA、不做整机 Android 构建。
 - `twrp.fstab` 里 `/data` 写的是 ext4 明文；若将来设备改成 FBE，需要同步改 fstab 与打开 `TW_INCLUDE_CRYPTO`。
-- 本机内核缺 `CONFIG_USB_CONFIGFS_F_MTP`，MTP 不可用。
+- MTP 不可用：不是内核缺功能（MTP 走用户态 FunctionFS），而是 recovery 的 `init.rc` 没建 `ffs.mtp` 与 `mtp,adb` 触发器。
 - 屏幕输出为 8x16 点阵字体（内核未开 `CONFIG_FONTS`，无 CJK 字形），recovery 的 fbcon 文本输出只能是 ASCII；图形界面由 TWRP 自己的 FreeType 渲染，不受此限。

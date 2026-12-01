@@ -86,10 +86,10 @@ BOARD_KERNEL_CMDLINE := \
     himax_hx83121a_spi.disable_pressure=0 \
     snd_usb_audio.index=-2,-2,-2,-2
 
-# 唯一与 Android 版不同的一项：`androidboot.selinux=permissive`。
-# recovery 的 sepolicy 是另一套（`bootable/recovery` 自带），本机从未在
-# recovery 域下跑过任何东西；先 permissive 保证能起，S4 真机验证通过后再
-# 逐条补策略转回 enforcing。Android 侧仍是 enforcing（那份在隔壁设备树里）。
+# 上面这一串只进 recovery.img 的 cmdline 字段，本机启动时用不到：设备只消费
+# 镜像里的 ramdisk 段，内核与命令行由往 ESP 写 BLS 条目的那一方决定（安装器与
+# postinstall 用的是 Android 侧的命令行）。保留它是因为 mkbootimg 要求这个字段，
+# 方便单独分析产物；真要改实际生效的命令行，去改写条目的地方，改这里没有效果。
 
 # ---------------------------------------------------------------------------
 # 分区与文件系统
@@ -124,6 +124,14 @@ BOARD_FLASH_BLOCK_SIZE := 262144
 #    根本不存在的 /recovery 分区。
 AB_OTA_UPDATER := true
 AB_OTA_PARTITIONS += boot system system_ext product vendor
+
+# 关掉「刷完包自动重刷当前 OrangeFox」。本机 AB_OTA_UPDATER 为真又没有 recovery
+# 分区，OrangeFox 会把自己当成「recovery 在 boot 里」的 A/B 设备：装完一个带
+# payload.bin 的包之后，默认动作是把当前 OrangeFox 重打包写进两个槽，结果
+# gk3boot 之后两槽都进 recovery，系统再也起不来。
+# 它只改默认值：跑过旧版本的机器若已在设置文件里存了 tw_auto_reflashtwrp=1，
+# 仍要手工清掉那个设置。
+OF_NO_REFLASH_CURRENT_ORANGEFOX := 1
 
 # 本机没有 AVB（cmdline 是 androidboot.veritymode=disabled，也没有
 # BOARD_AVB_* 系列变量）⇒ 不要设 BOARD_AVB_ENABLE，也不要抄 sm84xx 的
@@ -183,20 +191,27 @@ TW_DEFAULT_BRIGHTNESS := 2047
 # 电池
 # ---------------------------------------------------------------------------
 # 本机没有 health HAL 服务，主电池节点是 `gaokun-ec-battery`（标准名
-# `battery` 不存在）。设 TW_CUSTOM_BATTERY_PATH 会**自动**打开 legacy 路径
-# （`refs/fox-recovery/Android.mk:454`），直读 <path>/capacity 与 <path>/status。
+# `battery` 不存在）。TW_CUSTOM_BATTERY_PATH 非空时 Android.mk 会连带把
+# TW_USE_LEGACY_BATTERY_SERVICES 置真，直接读 <path>/capacity 与 <path>/status；
+# 这里再显式写一遍，免得将来那处隐式副作用被上游改掉。
+# 判据：不接电源、电量不满时看读数会跟着变；若退化成 GetBatteryInfo()，
+# 没有 health 服务时会静默返回「100% 且正在充电」。
 TW_CUSTOM_BATTERY_PATH := "/sys/class/power_supply/gaokun-ec-battery"
+OF_USE_LEGACY_BATTERY_SERVICES := 1
 
 # ---------------------------------------------------------------------------
 # 功能裁剪
 # ---------------------------------------------------------------------------
-# 内核缺 CONFIG_USB_CONFIGFS_F_MTP / F_PTP，MTP 起不来；开了只会在切 USB 模式时
-# 报错刷屏。
+# MTP 走 FunctionFS（协议在用户态实现），不是内核的 f_mtp；不开它的原因是
+# recovery 的 init.rc 里没建 ffs.mtp 的 functions 与 mtp,adb 触发器，切过去
+# 只会报错刷屏。要开得先在设备树的 rc 里补齐那两段。
 TW_EXCLUDE_MTP := true
 
 # 本机 /data 是明文 ext4，没有 FBE/FDE，也没有 /persist /recovery /dtbo。
-TW_INCLUDE_CRYPTO := false
-TW_INCLUDE_FBE := false
+# 这两项要整行删掉而不是写成 false：Android.mk 判断的是变量「非空」，
+# 写 false 仍然算非空，会把 vold_prepare_subdirs、keystore2、keystore_auth 等
+# 八个模块连带编进 ramdisk。TW_INCLUDE_FBE 也不是 makefile 变量（对应的是
+# TW_INCLUDE_CRYPTO_FBE），它只是 TW_INCLUDE_CRYPTO 为真时随附的一个宏。
 
 TW_EXTRA_LANGUAGES := true
 TW_INCLUDE_NTFS_3G := true
@@ -211,19 +226,14 @@ RECOVERY_SDCARD_ON_DATA :=
 # 动态分区用 dmctl 读 dm-linear 表（super 里的 system/system_ext/product/vendor）。
 OF_USE_DMCTL := 1
 
-# 一键备份只列本机真有的两个大件（没有 /dtbo）。
-OF_QUICK_BACKUP_LIST := /boot;super;
-
-# ---------------------------------------------------------------------------
-# ramdisk 内容
-# ---------------------------------------------------------------------------
-TARGET_RECOVERY_DEVICE_MODULES += \
-    libion \
-    libnetutils \
-    libdebuggerd_client
+# 一键备份只列本机真有的两个大件（没有 /dtbo）。super 的挂载点是 /super，
+# 少了斜杠就匹配不上，界面上只会勾中 /boot，再点掉任一复选框时 super 也一起丢。
+OF_QUICK_BACKUP_LIST := /boot;/super;
 
 # ---------------------------------------------------------------------------
 # 收尾
 # ---------------------------------------------------------------------------
 # 本目录的 recovery/root 由 TARGET_RECOVERY_DEVICE_DIRS 覆盖进 ramdisk，
 # 不在 BoardConfig 里再加 BOARD_RECOVERY_IMAGE_PREPARE（没有需要改写的上游文件）。
+#
+# 需要额外拉进 ramdisk 的库登记在 `device-gaokun3.mk`，不在这里再写一遍。

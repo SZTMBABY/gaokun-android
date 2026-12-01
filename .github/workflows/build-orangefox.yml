@@ -34,12 +34,12 @@ jobs:
         cd ~/orangefox
         git clone https://gitlab.com/OrangeFox/sync.git
         cd sync
-        ./orangefox_sync.sh --branch 12.1 --path ~/fox_12.1
+        ./orangefox_sync.sh --branch 16.0 --path ~/fox_16.0
     
-    - name: Apply OrangeFox 12.1 patches
+    - name: Apply OrangeFox 16.0 patches
       run: |
         python3 "$GITHUB_WORKSPACE/device-tree/scripts/crdroid-tree-fixes.py" \
-          --orangefox-12.1 "$HOME/fox_12.1"
+          --orangefox-16.0 "$HOME/fox_16.0"
 
     - name: Generate build placeholders
       shell: bash
@@ -55,21 +55,21 @@ jobs:
       shell: bash
       run: |
         source_dir="$GITHUB_WORKSPACE/device-tree/device/huawei/gaokun3-fox"
-        target_dir="$HOME/fox_12.1/device/huawei/gaokun3"
+        target_dir="$HOME/fox_16.0/device/huawei/gaokun3"
         test -f "$source_dir/AndroidProducts.mk"
         test -f "$source_dir/BoardConfig.mk"
         if [[ -e "$target_dir" || -L "$target_dir" ]]; then
           echo "::error::Device tree destination already exists: $target_dir"
           exit 1
         fi
-        # Android 12L 的Soong产品扫描会跳过目录软链接。
+        # Soong的产品扫描会跳过目录软链接。
         mkdir -p "$(dirname "$target_dir")"
         cp -a "$source_dir" "$target_dir"
     
     - name: Build recovery
       shell: bash
       run: |
-        cd ~/fox_12.1
+        cd ~/fox_16.0
         export ALLOW_MISSING_DEPENDENCIES=true
         test -r build/envsetup.sh
         # 精简源码树缺少可选文件时，envsetup的最后一条文件测试可能返回1。
@@ -91,5 +91,5 @@ jobs:
       with:
         name: orangefox-gaokun3
         path: |
-          ~/fox_12.1/out/target/product/gaokun3/recovery.img
-          ~/fox_12.1/out/target/product/gaokun3/ramdisk-recovery.cpio
+          ~/fox_16.0/out/target/product/gaokun3/recovery.img
+          ~/fox_16.0/out/target/product/gaokun3/ramdisk-recovery.cpio
