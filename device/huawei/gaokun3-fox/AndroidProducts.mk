@@ -8,7 +8,7 @@ PRODUCT_MAKEFILES := \
     $(LOCAL_DIR)/twrp_gaokun3.mk
 
 # Android 14的lunch同样要求product-release-variant三段。release段决定使用哪份
-# build/release配置，设备树没有自己的release配置，用每个版本都有的trunk_staging。
+# build/release里的哪份配置。这份清单由源码树提供，本树里只有ap2a。
 COMMON_LUNCH_CHOICES := \
-    twrp_gaokun3-trunk_staging-eng \
-    twrp_gaokun3-trunk_staging-userdebug
+    twrp_gaokun3-ap2a-eng \
+    twrp_gaokun3-ap2a-userdebug

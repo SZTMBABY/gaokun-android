@@ -112,11 +112,12 @@ jobs:
         set +e
         source build/envsetup.sh
         set -e
-        # Android 14的lunch同样要求product-release-variant三段。release段的取值
-        # 决定用哪份build/release配置；trunk_staging是每个版本的树里都有的那份，
-        # 设备树没有自己的release配置，用它即可。
-        if ! lunch twrp_gaokun3-trunk_staging-eng; then
-          echo '::error::Failed to select twrp_gaokun3-trunk_staging-eng'
+        # Android 14的lunch同样要求product-release-variant三段。release段决定用
+        # build/release里的哪份配置，这份清单由源码树自己提供，写错会在config阶段
+        # 直接报「未找到TARGET_RELEASE的发布配置」。本树里只有ap2a，见
+        # build/release/build_configs/ap2a。
+        if ! lunch twrp_gaokun3-ap2a-eng; then
+          echo '::error::Failed to select twrp_gaokun3-ap2a-eng'
           exit 1
         fi
         if [[ "${TARGET_PRODUCT:-}" != twrp_gaokun3 || "$(get_build_var TARGET_DEVICE)" != gaokun3 ]]; then
