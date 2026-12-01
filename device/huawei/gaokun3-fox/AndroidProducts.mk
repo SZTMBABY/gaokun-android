@@ -7,6 +7,8 @@
 PRODUCT_MAKEFILES := \
     $(LOCAL_DIR)/twrp_gaokun3.mk
 
+# Android 16的lunch要求product-release-variant三段，release取
+# vendor/twrp/vars/aosp_target_release里的值（当前是bp2a）。
 COMMON_LUNCH_CHOICES := \
-    twrp_gaokun3-eng \
-    twrp_gaokun3-userdebug
+    twrp_gaokun3-bp2a-eng \
+    twrp_gaokun3-bp2a-userdebug

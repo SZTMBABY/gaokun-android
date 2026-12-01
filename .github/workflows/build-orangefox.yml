@@ -71,13 +71,18 @@ jobs:
       run: |
         cd ~/fox_16.0
         export ALLOW_MISSING_DEPENDENCIES=true
+        # vendorsetup.sh按FOX_BUILD_DEVICE判断是否属于本设备，不设它就不会启用
+        # 设备树里的OrangeFox选项。
+        export FOX_BUILD_DEVICE=gaokun3
         test -r build/envsetup.sh
         # 精简源码树缺少可选文件时，envsetup的最后一条文件测试可能返回1。
         set +e
         source build/envsetup.sh
         set -e
-        if ! lunch twrp_gaokun3-eng; then
-          echo '::error::Failed to select twrp_gaokun3-eng'
+        # Android 16的lunch要求product-release-variant三段，release取
+        # vendor/twrp/vars/aosp_target_release里的值。
+        if ! lunch twrp_gaokun3-bp2a-eng; then
+          echo '::error::Failed to select twrp_gaokun3-bp2a-eng'
           exit 1
         fi
         if [[ "${TARGET_PRODUCT:-}" != twrp_gaokun3 || "$(get_build_var TARGET_DEVICE)" != gaokun3 ]]; then

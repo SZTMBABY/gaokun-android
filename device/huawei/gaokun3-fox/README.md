@@ -14,7 +14,7 @@ AOSP 的 `build/make/core/board_config.mk` 用 `find device -maxdepth 4 -path '*
 cp -a <本仓>/device/huawei/gaokun3-fox <OrangeFox 树>/device/huawei/gaokun3
 ```
 
-拷贝后的名字与 `PRODUCT_DEVICE` 一致，`lunch twrp_gaokun3-eng` 才能正确定位到 `BoardConfig.mk`。`twrp_gaokun3.mk` 里的 `DEVICE_PATH` 从 `$(lastword $(MAKEFILE_LIST))` 派生（即本文件所在目录），既不从 `PRODUCT_DEVICE` 反推、也不是写死的字面量，所以仓库原名与拷贝后的名字都能直接用，拷贝后无需改任何文件。
+拷贝后的名字与 `PRODUCT_DEVICE` 一致，`lunch twrp_gaokun3-bp2a-eng` 才能正确定位到 `BoardConfig.mk`。`twrp_gaokun3.mk` 里的 `DEVICE_PATH` 从 `$(lastword $(MAKEFILE_LIST))` 派生（即本文件所在目录），既不从 `PRODUCT_DEVICE` 反推、也不是写死的字面量，所以仓库原名与拷贝后的名字都能直接用，拷贝后无需改任何文件。
 
 ## 二、构建
 
@@ -30,12 +30,15 @@ python3 "$repo_dir/scripts/crdroid-tree-fixes.py" --orangefox-16.0 "$PWD"
 mkdir -p device/huawei
 cp -a "$repo_dir/device/huawei/gaokun3-fox" device/huawei/gaokun3
 
+export FOX_BUILD_DEVICE=gaokun3
 source build/envsetup.sh
-lunch twrp_gaokun3-eng
+lunch twrp_gaokun3-bp2a-eng
 mka recoveryimage
 ```
 
 16.0的同步方式与12.1不同：同步脚本直接拉[完整manifest](https://gitlab.com/OrangeFox/Manifest)，不再走minimal manifest加补丁的老路，源码树内有`bootable/recovery`与`vendor/twrp`，不需要另外克隆。树里还自带参考设备`device/xiaomi/mondrian`，与我们要拷入的`gaokun3`不冲突。
+
+lunch名也从两段变成三段：Android 16的envsetup把`twrp_gaokun3-eng`拆成product`twrp_gaokun3`、release`eng`、variant空，直接判非法。release段取`vendor/twrp/vars/aosp_target_release`里的值（当前是`bp2a`），所以是`lunch twrp_gaokun3-bp2a-eng`。`FOX_BUILD_DEVICE`必须在`source build/envsetup.sh`之前导出，设备树的`vendorsetup.sh`靠它判断该不该启用本设备的OrangeFox选项。
 
 `prebuilt-boot/`不入库（二进制整目录忽略、只放行README）。CI在构建前现造占位件，只为让构建系统过检查，产出的`recovery.img`内核段与DTB段都是无意义数据，**整镜像不可刷**；本机自建时用真实的`vmlinuz.efi`和`dtb/gaokun3.dtb`替换（要求见[预编译启动资源说明](prebuilt-boot/README.md)）。`BoardConfig.mk`显式清空`TARGET_KERNEL_SOURCE`，让构建使用预编译内核。
 
@@ -114,7 +117,7 @@ MTP的协议在用户态走FunctionFS，与内核的`CONFIG_USB_CONFIGFS_F_MTP`�
 
 ## 五、验证
 
-完整构建在同步了OrangeFox 16.0源码的Linux环境中验证。先确认`lunch twrp_gaokun3-eng`选中了`gaokun3`，再构建并检查ramdisk。设备树还可以做以下检查：
+完整构建在同步了OrangeFox 16.0源码的Linux环境中验证。先确认`lunch twrp_gaokun3-bp2a-eng`选中了`gaokun3`，再构建并检查ramdisk。设备树还可以做以下检查：
 
 - 语法：`grep -c $'\t' BoardConfig.mk`（AOSP makefile 用空格缩进），`bash -n vendorsetup.sh`
 - 分区表里出现的每个块设备都必须在设备上真实存在：
