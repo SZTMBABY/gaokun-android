@@ -1304,8 +1304,8 @@ def main():
     # recovery 的版本无关（改的是 partitionmanager.cpp 的 include），两个版本共用一份。
     if sys.argv[1:2] and sys.argv[1].startswith("--orangefox-"):
         version = sys.argv[1].removeprefix("--orangefox-")
-        if version not in ("12.1", "16.0") or len(sys.argv) != 3:
-            sys.exit("用法：crdroid-tree-fixes.py --orangefox-<12.1|16.0> <OrangeFox源码树>")
+        if version not in ("12.1", "14.1", "16.0") or len(sys.argv) != 3:
+            sys.exit("用法：crdroid-tree-fixes.py --orangefox-<12.1|14.1|16.0> <OrangeFox源码树>")
         tree = pathlib.Path(sys.argv[2]).expanduser()
         result = apply_patch_file(tree, "bootable/recovery",
                                   "android/bootable-recovery/0001-recovery-include-filesystem-aid-for-backups.patch")

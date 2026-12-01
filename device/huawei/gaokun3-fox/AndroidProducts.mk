@@ -7,8 +7,8 @@
 PRODUCT_MAKEFILES := \
     $(LOCAL_DIR)/twrp_gaokun3.mk
 
-# Android 16的lunch要求product-release-variant三段，release取
-# vendor/twrp/vars/aosp_target_release里的值（当前是bp2a）。
+# Android 14的lunch同样要求product-release-variant三段。release段决定使用哪份
+# build/release配置，设备树没有自己的release配置，用每个版本都有的trunk_staging。
 COMMON_LUNCH_CHOICES := \
-    twrp_gaokun3-bp2a-eng \
-    twrp_gaokun3-bp2a-userdebug
+    twrp_gaokun3-trunk_staging-eng \
+    twrp_gaokun3-trunk_staging-userdebug

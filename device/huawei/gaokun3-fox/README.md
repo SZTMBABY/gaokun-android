@@ -14,31 +14,31 @@ AOSP 的 `build/make/core/board_config.mk` 用 `find device -maxdepth 4 -path '*
 cp -a <本仓>/device/huawei/gaokun3-fox <OrangeFox 树>/device/huawei/gaokun3
 ```
 
-拷贝后的名字与 `PRODUCT_DEVICE` 一致，`lunch twrp_gaokun3-bp2a-eng` 才能正确定位到 `BoardConfig.mk`。`twrp_gaokun3.mk` 里的 `DEVICE_PATH` 从 `$(lastword $(MAKEFILE_LIST))` 派生（即本文件所在目录），既不从 `PRODUCT_DEVICE` 反推、也不是写死的字面量，所以仓库原名与拷贝后的名字都能直接用，拷贝后无需改任何文件。
+拷贝后的名字与 `PRODUCT_DEVICE` 一致，`lunch twrp_gaokun3-trunk_staging-eng` 才能正确定位到 `BoardConfig.mk`。`twrp_gaokun3.mk` 里的 `DEVICE_PATH` 从 `$(lastword $(MAKEFILE_LIST))` 派生（即本文件所在目录），既不从 `PRODUCT_DEVICE` 反推、也不是写死的字面量，所以仓库原名与拷贝后的名字都能直接用，拷贝后无需改任何文件。
 
 ## 二、构建
 
-实验分支的CI使用OrangeFox 16.0的独立源码树。按[OrangeFox构建指南](https://wiki.orangefox.tech/dev/building)用官方同步脚本准备源码，应用[Recovery补丁队列](../../../patches/android/bootable-recovery/)，再复制设备树：
+实验分支的CI使用OrangeFox 14.1的独立源码树。按[OrangeFox构建指南](https://wiki.orangefox.tech/dev/building)用官方同步脚本准备源码，应用[Recovery补丁队列](../../../patches/android/bootable-recovery/)，再复制设备树：
 
 ```sh
 git clone https://gitlab.com/OrangeFox/sync.git orangefox-sync
-(cd orangefox-sync && ./orangefox_sync.sh --branch 16.0 --path "$HOME/fox_16.0")
-cd "$HOME/fox_16.0"
+(cd orangefox-sync && ./orangefox_sync.sh --branch 14.1 --path "$HOME/fox_14.1")
+cd "$HOME/fox_14.1"
 
 repo_dir=/path/to/Gaokun-Android
-python3 "$repo_dir/scripts/crdroid-tree-fixes.py" --orangefox-16.0 "$PWD"
+python3 "$repo_dir/scripts/crdroid-tree-fixes.py" --orangefox-14.1 "$PWD"
 mkdir -p device/huawei
 cp -a "$repo_dir/device/huawei/gaokun3-fox" device/huawei/gaokun3
 
 export FOX_BUILD_DEVICE=gaokun3
 source build/envsetup.sh
-lunch twrp_gaokun3-bp2a-eng
+lunch twrp_gaokun3-trunk_staging-eng
 mka recoveryimage
 ```
 
-16.0的同步方式与12.1不同：同步脚本直接拉[完整manifest](https://gitlab.com/OrangeFox/Manifest)，不再走minimal manifest加补丁的老路，源码树内有`bootable/recovery`与`vendor/twrp`，不需要另外克隆。树里还自带参考设备`device/xiaomi/mondrian`，与我们要拷入的`gaokun3`不冲突。
+14.1与12.1同属「精简manifest加补丁」的老路：同步脚本拉[TWRP的minimal manifest](https://github.com/nebrassy/platform_manifest_twrp_aosp)再打OrangeFox自己的四个补丁（`patch-manifest`、`patch-remove-minimal`、`patch-vendor-twrp`、`patch-system`），`bootable/recovery`与`vendor/twrp`由脚本另外克隆。树比12.1大（约1357个project对1061个），首次同步需要更多磁盘与时间。
 
-lunch名也从两段变成三段：Android 16的envsetup把`twrp_gaokun3-eng`拆成product`twrp_gaokun3`、release`eng`、variant空，直接判非法。release段取`vendor/twrp/vars/aosp_target_release`里的值（当前是`bp2a`），所以是`lunch twrp_gaokun3-bp2a-eng`。`FOX_BUILD_DEVICE`必须在`source build/envsetup.sh`之前导出，设备树的`vendorsetup.sh`靠它判断该不该启用本设备的OrangeFox选项。
+lunch名从两段变成三段：Android 14的envsetup把`twrp_gaokun3-eng`拆成product`twrp_gaokun3`、release`eng`、variant空，直接判非法。release段决定用哪份`build/release`配置，本机的vendor/twrp不带`vars/aosp_target_release`（16.0才有），设备树也没有自己的release配置，用每个版本的树里都有的`trunk_staging`即可，所以是`lunch twrp_gaokun3-trunk_staging-eng`。`FOX_BUILD_DEVICE`必须在`source build/envsetup.sh`之前导出，设备树的`vendorsetup.sh`靠它判断该不该启用本设备的OrangeFox选项。
 
 `prebuilt-boot/`不入库（二进制整目录忽略、只放行README）。CI在构建前现造占位件，只为让构建系统过检查，产出的`recovery.img`内核段与DTB段都是无意义数据，**整镜像不可刷**；本机自建时用真实的`vmlinuz.efi`和`dtb/gaokun3.dtb`替换（要求见[预编译启动资源说明](prebuilt-boot/README.md)）。`BoardConfig.mk`显式清空`TARGET_KERNEL_SOURCE`，让构建使用预编译内核。
 
@@ -103,7 +103,7 @@ MTP的协议在用户态走FunctionFS，与内核的`CONFIG_USB_CONFIGFS_F_MTP`�
 
 `AB_OTA_UPDATER := true`，`system` / `system_ext` / `product` / `vendor` 都在 `super` 里。`twrp.fstab` 里这四条必须带 `logical`（→ `Is_Super = true`，走 `Prepare_Super_Volume` 建 dm 节点），只写 `slotselect` 不够。
 
-当前16.0配置的`vendorsetup.sh`只启用Bash、sed和tar工具，Virtual A/B产品配置由`device-gaokun3.mk`继承。
+当前14.1配置的`vendorsetup.sh`只启用Bash、sed和tar工具，Virtual A/B产品配置由`device-gaokun3.mk`继承。
 
 `BoardConfig.mk` 里**不要**设 `OF_AB_DEVICE_WITH_RECOVERY_PARTITION`。`refs/fox-recovery/orangefox.mk` 在 `AB_OTA_UPDATER=true` 时已自动置 `FOX_AB_DEVICE := 1`；再设前者会额外定义 `-DOF_AB_DEVICE_WITH_RECOVERY_PARTITION`，让 `data.cpp`、`partitionmanager.cpp`、`twrp-functions.cpp`、`twrpRepacker.cpp` 都去找本机不存在的 `/recovery` 分区。参考设备 `mondrian` 设了这一项，不要照抄。
 
@@ -113,11 +113,11 @@ MTP的协议在用户态走FunctionFS，与内核的`CONFIG_USB_CONFIGFS_F_MTP`�
 
 ### 已废弃的变量
 
-`fox_16.0` 把一批旧名字改成了硬错误（`$(error ... is obsolete)`），照抄老设备树会直接构建失败。本设备树已避开：`FOX_USE_NANO_EDITOR`（nano 现在默认从源码构建，要排除用 `FOX_EXCLUDE_NANO_EDITOR=1`）、`FOX_USE_DMCTL`（改成 `OF_USE_DMCTL`）、`OF_VIRTUAL_AB_DEVICE`（改成 `FOX_VIRTUAL_AB_DEVICE`）、`OF_AB_DEVICE`、`OF_VANILLA_BUILD`、`TW_INCLUDE_INJECTTWRP` 等。
+`fox_14.1` 与 `fox_16.0` 都把一批旧名字改成了硬错误（`$(error ... is obsolete)`），照抄老设备树会直接构建失败。本设备树已避开：`FOX_USE_NANO_EDITOR`（nano 现在默认从源码构建，要排除用 `FOX_EXCLUDE_NANO_EDITOR=1`）、`FOX_USE_DMCTL`（改成 `OF_USE_DMCTL`）、`OF_VIRTUAL_AB_DEVICE`（改成 `FOX_VIRTUAL_AB_DEVICE`）、`OF_AB_DEVICE`、`OF_VANILLA_BUILD`、`TW_INCLUDE_INJECTTWRP` 等。
 
 ## 五、验证
 
-完整构建在同步了OrangeFox 16.0源码的Linux环境中验证。先确认`lunch twrp_gaokun3-bp2a-eng`选中了`gaokun3`，再构建并检查ramdisk。设备树还可以做以下检查：
+完整构建在同步了OrangeFox 14.1源码的Linux环境中验证。先确认`lunch twrp_gaokun3-trunk_staging-eng`选中了`gaokun3`，再构建并检查ramdisk。设备树还可以做以下检查：
 
 - 语法：`grep -c $'\t' BoardConfig.mk`（AOSP makefile 用空格缩进），`bash -n vendorsetup.sh`
 - 分区表里出现的每个块设备都必须在设备上真实存在：

@@ -47,12 +47,12 @@ jobs:
         cd ~/orangefox
         git clone https://gitlab.com/OrangeFox/sync.git
         cd sync
-        ./orangefox_sync.sh --branch 16.0 --path ~/fox_16.0
+        ./orangefox_sync.sh --branch 14.1 --path ~/fox_14.1
     
-    - name: Apply OrangeFox 16.0 patches
+    - name: Apply OrangeFox 14.1 patches
       run: |
         python3 "$GITHUB_WORKSPACE/device-tree/scripts/crdroid-tree-fixes.py" \
-          --orangefox-16.0 "$HOME/fox_16.0"
+          --orangefox-14.1 "$HOME/fox_14.1"
 
     - name: Generate build placeholders
       shell: bash
@@ -68,7 +68,7 @@ jobs:
       shell: bash
       run: |
         source_dir="$GITHUB_WORKSPACE/device-tree/device/huawei/gaokun3-fox"
-        target_dir="$HOME/fox_16.0/device/huawei/gaokun3"
+        target_dir="$HOME/fox_14.1/device/huawei/gaokun3"
         test -f "$source_dir/AndroidProducts.mk"
         test -f "$source_dir/BoardConfig.mk"
         if [[ -e "$target_dir" || -L "$target_dir" ]]; then
@@ -102,7 +102,7 @@ jobs:
     - name: Build recovery
       shell: bash
       run: |
-        cd ~/fox_16.0
+        cd ~/fox_14.1
         export ALLOW_MISSING_DEPENDENCIES=true
         # vendorsetup.sh按FOX_BUILD_DEVICE判断是否属于本设备，不设它就不会启用
         # 设备树里的OrangeFox选项。
@@ -112,10 +112,11 @@ jobs:
         set +e
         source build/envsetup.sh
         set -e
-        # Android 16的lunch要求product-release-variant三段，release取
-        # vendor/twrp/vars/aosp_target_release里的值。
-        if ! lunch twrp_gaokun3-bp2a-eng; then
-          echo '::error::Failed to select twrp_gaokun3-bp2a-eng'
+        # Android 14的lunch同样要求product-release-variant三段。release段的取值
+        # 决定用哪份build/release配置；trunk_staging是每个版本的树里都有的那份，
+        # 设备树没有自己的release配置，用它即可。
+        if ! lunch twrp_gaokun3-trunk_staging-eng; then
+          echo '::error::Failed to select twrp_gaokun3-trunk_staging-eng'
           exit 1
         fi
         if [[ "${TARGET_PRODUCT:-}" != twrp_gaokun3 || "$(get_build_var TARGET_DEVICE)" != gaokun3 ]]; then
@@ -147,5 +148,5 @@ jobs:
       with:
         name: orangefox-gaokun3
         path: |
-          ~/fox_16.0/out/target/product/gaokun3/recovery.img
-          ~/fox_16.0/out/target/product/gaokun3/ramdisk-recovery.cpio
+          ~/fox_14.1/out/target/product/gaokun3/recovery.img
+          ~/fox_14.1/out/target/product/gaokun3/ramdisk-recovery.cpio
