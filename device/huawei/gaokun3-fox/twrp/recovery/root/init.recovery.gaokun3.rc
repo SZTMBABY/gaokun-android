@@ -13,6 +13,13 @@
 # class_start core，因此新加的服务必须写 class default，写成 class core
 # 会永远不启动（这是 OrangeFox 与主线 init 的差别，容易踩）。
 
+on init
+    setprop sys.usb.configfs 1
+    setprop sys.usb.controller a600000.usb
+    setprop ro.recovery.usb.vid 18D1
+    setprop ro.recovery.usb.adb.pid D001
+    setprop ro.recovery.usb.fastboot.pid 4EE0
+
 on fs
     # 最先拉起取证服务。它自己会挂 ESP 并重试，所以放在最前面 ——
     # 这条动作里还有可能失败的 symlink，不能让它挡在前面。

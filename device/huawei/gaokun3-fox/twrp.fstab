@@ -59,6 +59,6 @@ vendor        /vendor        ext4  ro,barrier=1  wait,slotselect,logical
 #    fstab 与 twrp.flags 里也都刻意没有 /super。
 
 # --- USB OTG ----------------------------------------------------------------
-# v1 写法：接上 U 盘后会出现 /dev/block/sd*，插到哪个口由内核决定，这里给
-# 主节点与备用节点两个候选，TWRP 会取存在的那个。
-/usb_otg    vfat    /dev/block/sdg1    /dev/block/sdg    flags=fsflags=utf8;display="USB Storage";storage;removable
+# 本机内置盘是NVMe（nvme0n1），首个USB存储设备由内核枚举为/dev/block/sda。
+# 不应沿用UFS手机的sdg节点，本机不会生成该节点。
+/usb_otg    vfat    /dev/block/sda1    /dev/block/sda    flags=fsflags=utf8;display="USB Storage";storage;removable
